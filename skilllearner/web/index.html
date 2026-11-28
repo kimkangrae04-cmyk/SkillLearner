@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SkillLearner</title>
+  <link rel="icon" href="app-icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <img class="brand-mark" src="app-icon.svg" alt="" aria-hidden="true">
       <span class="brand-name">SKILLLEARNER</span>
     </div>
 
@@ -70,9 +71,11 @@
     <div class="panel forge-panel" role="dialog" aria-modal="true" aria-labelledby="forge-title">
       <h2 id="forge-title">스킬 습득 중</h2>
       <ol class="forge-steps" id="forge-steps">
-        <li data-step="transcript">영상 자막 읽기</li>
-        <li data-step="notes">핵심 내용 정리</li>
+        <li data-step="transcript">영상 자막·정보 읽기</li>
+        <li data-step="screen">화면 속 글자 읽기</li>
+        <li data-step="notes">핵심 내용 정리 (오타 보정)</li>
         <li data-step="skill">스킬 카드 만들기</li>
+        <li data-step="sections">구간별 핵심 정리</li>
         <li data-step="quiz">복습 퀴즈 만들기</li>
       </ol>
       <p class="forge-detail" id="forge-detail">준비 중</p>
@@ -141,6 +144,28 @@
       </fieldset>
 
       <fieldset>
+        <legend>화면 속 글자 읽기</legend>
+        <p class="licenses" style="margin-top:8px">영상에 입힌 자막·슬라이드 글자를 AI가 읽어서, 음성 인식 오타(예: 마포대교 → 마포대기)를 바로잡아요.</p>
+        <label class="field">
+          <span>읽는 방법</span>
+          <select name="screen_text">
+            <option value="auto">자동 (Qwen2.5-VL → 없으면 Windows OCR)</option>
+            <option value="vl">Qwen2.5-VL만 (가장 정확)</option>
+            <option value="winocr">Windows OCR만 (추가 다운로드 없음)</option>
+            <option value="off">끄기</option>
+          </select>
+        </label>
+        <div class="screen-status" id="screen-status"></div>
+        <label class="switch-row">
+          <span>
+            <b>정확한 자막이 있어도 화면 읽기</b>
+            <small>보통은 자막이 자동 생성되었거나 Whisper로 받아쓴 영상만 화면을 읽어요. 켜면 모든 영상의 화면을 읽어요 (더 오래 걸림).</small>
+          </span>
+          <input type="checkbox" name="screen_text_always" class="switch">
+        </label>
+      </fieldset>
+
+      <fieldset>
         <legend>자막 없는 영상</legend>
         <label class="switch-row">
           <span>
@@ -167,7 +192,10 @@
         <ul class="license-list">
           <li><b>Ollama</b> <span>MIT</span> <small>별도 설치, 공식 설치 파일 사용</small></li>
           <li><b>Qwen2.5 7B / 14B</b> <span>Apache-2.0</span> <small>© Alibaba Cloud, Ollama로 내려받음</small></li>
+          <li><b>Qwen2.5-VL 7B</b> <span>Apache-2.0</span> <small>선택, 화면 글자 읽기용</small></li>
           <li><b>faster-whisper · CTranslate2</b> <span>MIT</span></li>
+          <li><b>PyAV · Pillow · pywinrt</b> <span>BSD-3 · HPND · MIT</span></li>
+          <li><b>FFmpeg</b> <span>LGPL-2.1+</span> <small>PyAV에 포함된 별도 DLL</small></li>
           <li><b>Whisper 모델</b> <span>MIT</span> <small>© OpenAI, 처음 사용할 때 내려받음</small></li>
           <li><b>pywebview</b> <span>BSD-3-Clause</span></li>
           <li><b>youtube-transcript-api</b> <span>MIT</span></li>

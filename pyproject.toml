@@ -1,6 +1,6 @@
 [project]
 name = "skilllearner"
-version = "0.2.2a0"  # 앱 표시 버전은 skilllearner/__init__.py의 __version__
+version = "0.2.3a0"  # 앱 표시 버전은 skilllearner/__init__.py의 __version__
 description = "유튜브 영상을 게임 스킬처럼 습득하고, 망각 곡선으로 복습하는 데스크톱 앱"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -8,6 +8,15 @@ dependencies = [
     "pywebview>=5.0",
     "youtube-transcript-api>=1.0",
     "yt-dlp>=2024.1.1",
+    "av>=12.0",
+    "pillow>=10.0",
+    "winrt-runtime>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Globalization>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr>=2.0; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=2.0; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
@@ -25,7 +34,7 @@ build-backend = "setuptools.build_meta"
 packages = ["skilllearner"]
 
 [tool.setuptools.package-data]
-skilllearner = ["web/*"]
+skilllearner = ["web/*", "assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

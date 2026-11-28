@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- SkillLearner 앱 아이콘: HUD Sigil 스타일의 '마법 지식의 두루마리' (전설 등급 이중 팔각 프레임) -->
+  <defs>
+    <clipPath id="f"><polygon points="84,8 172,8 248,84 248,172 172,248 84,248 8,172 8,84"/></clipPath>
+    <radialGradient id="glow" cx="50%" cy="52%" r="50%">
+      <stop offset="0" stop-color="#38e1dc" stop-opacity=".30"/>
+      <stop offset="1" stop-color="#38e1dc" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="neon" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <!-- 바탕과 프레임 -->
+  <polygon points="84,8 172,8 248,84 248,172 172,248 84,248 8,172 8,84" fill="#0b0d13"/>
+  <g clip-path="url(#f)">
+    <rect width="256" height="256" fill="url(#glow)"/>
+    <!-- 별자리 -->
+    <polyline points="40,92 70,52 120,34 196,46 222,104" fill="none" stroke="#ffbf3c" stroke-width="1.6" opacity=".35"/>
+    <polyline points="34,168 60,214 150,226 214,196" fill="none" stroke="#38e1dc" stroke-width="1.6" opacity=".3"/>
+    <g fill="#ffbf3c" opacity=".7"><circle cx="40" cy="92" r="3.4"/><circle cx="70" cy="52" r="2.4"/><circle cx="120" cy="34" r="3"/><circle cx="196" cy="46" r="2.4"/><circle cx="222" cy="104" r="3.4"/></g>
+    <g fill="#38e1dc" opacity=".6"><circle cx="34" cy="168" r="2.6"/><circle cx="60" cy="214" r="3.2"/><circle cx="150" cy="226" r="2.4"/><circle cx="214" cy="196" r="3"/></g>
+  </g>
+  <!-- 설계도 눈금 -->
+  <g stroke="#ffbf3c" stroke-width="2.4" opacity=".6"><path d="M28 104h8M28 116h6M28 128h12M28 140h6M28 152h8"/></g>
+  <polygon points="84,8 172,8 248,84 248,172 172,248 84,248 8,172 8,84" fill="none" stroke="#ffbf3c" stroke-width="7" stroke-linejoin="miter"/>
+  <polygon points="90,22 166,22 234,90 234,166 166,234 90,234 22,166 22,90" fill="none" stroke="#ffbf3c" stroke-width="2" opacity=".55"/>
+  <path d="M110 0v14M128 0v18M146 0v14" stroke="#ffbf3c" stroke-width="5" stroke-linecap="square"/>
+
+  <!-- 두루마리: 글리치 잔상(빨강) + 본체(청록) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="7">
+    <g stroke="#ff4f45" opacity=".55" transform="translate(4 -2)">
+      <path d="M70 70h116a12 12 0 0 1 0 24H70a12 12 0 0 1 0-24z"/>
+      <path d="M82 94v70M174 94v70"/>
+      <path d="M70 164h116a12 12 0 0 1 0 24H70a12 12 0 0 1 0-24z"/>
+    </g>
+    <g stroke="#38e1dc" filter="url(#neon)">
+      <!-- 위쪽 말린 부분 -->
+      <path d="M70 70h116a12 12 0 0 1 0 24H70a12 12 0 0 1 0-24z"/>
+      <path d="M70 82a5 5 0 1 0 0 .1"/>
+      <!-- 펼쳐진 종이 -->
+      <path d="M82 94v70M174 94v70"/>
+      <!-- 아래쪽 말린 부분 -->
+      <path d="M70 164h116a12 12 0 0 1 0 24H70a12 12 0 0 1 0-24z"/>
+      <path d="M186 176a5 5 0 1 0 0 .1"/>
+      <!-- 마법 문자 줄 -->
+      <path d="M98 110h26M134 110h24M98 150h18M126 150h32" stroke-width="5"/>
+    </g>
+    <!-- 가운데 룬 문장 (육각 + 별) -->
+    <g stroke="#ffbf3c" filter="url(#neon)" stroke-width="5">
+      <polygon points="128,116 142,124 142,140 128,148 114,140 114,124"/>
+      <path d="M128 122v20M120 132h16" stroke-width="4"/>
+    </g>
+  </g>
+  <!-- 반짝임 -->
+  <g fill="#f4f0fa" filter="url(#neon)">
+    <path d="M200 120l3.5 9 9 3.5-9 3.5-3.5 9-3.5-9-9-3.5 9-3.5z"/>
+    <path d="M58 132l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5z" opacity=".8"/>
+  </g>
+</svg>

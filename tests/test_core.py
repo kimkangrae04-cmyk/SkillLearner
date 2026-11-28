@@ -6,7 +6,7 @@ from skilllearner import forge, mastery
 from skilllearner.api import Api
 from skilllearner.db import Store
 from skilllearner.llm import parse_json_loose
-from skilllearner.transcript import TranscriptError, VideoText, parse_video_id
+from skilllearner.transcript import Segment, TranscriptError, VideoText, parse_video_id
 
 
 # ---------- 링크 파싱 ----------
@@ -149,6 +149,9 @@ class FakeClient:
     def chat_json(self, system, user, schema):
         if "questions" in schema["properties"]:
             return {"questions": QUIZ}
+        if "sections" in schema["properties"]:
+            return {"overview": "칼질 요약", "sections": [
+                {"title": "고양이 손", "detail": "d", "kind": "skill", "ranges": [{"start": 0, "end": 5}]}]}
         return dict(SKILL)
 
 
@@ -156,7 +159,7 @@ def test_acquire_end_to_end(store, monkeypatch):
     import skilllearner.api as api_mod
     monkeypatch.setattr(api_mod, "OllamaClient", FakeClient)
     monkeypatch.setattr(api_mod, "get_video_text", lambda url, **k: VideoText(
-        "dQw4w9WgXcQ", "칼질 강의", "채널", "자막 내용입니다.", "captions", "ko"))
+        "dQw4w9WgXcQ", "칼질 강의", "채널", [Segment(0, 5, "자막 내용입니다.")], "captions", "ko"))
     api = Api(store)
 
     res = api.acquire("https://youtu.be/dQw4w9WgXcQ")
@@ -168,6 +171,9 @@ def test_acquire_end_to_end(store, monkeypatch):
     assert len(skills) == 1 and skills[0]["name"] == "정밀 칼질"
     detail = api.get_skill(skills[0]["id"])["data"]
     assert detail["video_title"] == "칼질 강의" and detail["acquired_at"]
+    assert detail["overview"] == "칼질 요약"
+    assert detail["sections"][0]["ranges"] == [{"start": 0, "end": 5}]
+    assert detail["screen_source"] == ""   # 사람이 만든 자막이라 화면 읽기를 건너뜀
 
 
 def test_acquire_reports_bad_link(store):

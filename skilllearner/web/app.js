@@ -8,7 +8,9 @@ const RARITY = {
   legendary: { label: "LEGENDARY", tier: 4, name: "전설" },
 };
 const STATE_NAME = { sharp: "선명함", fading: "흐려지는 중", rusty: "복습 필요" };
-const FORGE_STEPS = ["transcript", "notes", "skill", "quiz"];
+const FORGE_STEPS = ["transcript", "screen", "notes", "skill", "sections", "quiz"];
+const KIND_NAME = { competency: "역량", knowledge: "지식", skill: "스킬", mindset: "태도" };
+const SOURCE_NAME = { captions: "사람이 만든 자막", auto_captions: "유튜브 자동 생성 자막", whisper: "Whisper 받아쓰기" };
 
 const state = { skills: [], settings: {}, selected: null, newId: null, quiz: null };
 let api = null;
@@ -257,6 +259,7 @@ function renderDetail(s) {
     ${mastery}
     <p>${esc(s.description)}</p>
 
+    ${sectionsHtml(s)}
     <div class="d-section"><h3>핵심 단계</h3>${list(s.steps, "d-steps", "ol")}</div>
     <div class="d-section"><h3>요령과 주의점</h3>${list(s.tips, "d-tips")}</div>
     ${s.practice ? `<div class="d-section"><h3>오늘의 연습</h3><p>${esc(s.practice)}</p></div>` : ""}
@@ -266,6 +269,7 @@ function renderDetail(s) {
         <dt>습득일</dt><dd>${formatDate(s.acquired_at)} (${relativeDays(s.acquired_at)})</dd>
         <dt>마지막 복습</dt><dd>${s.review_count ? `${formatDate(s.last_reviewed_at)} (${relativeDays(s.last_reviewed_at)})` : "아직 없음"}</dd>
         <dt>복습 횟수</dt><dd>${s.review_count}회</dd>
+        <dt>읽은 방법</dt><dd>${esc(SOURCE_NAME[s.transcript_source] || s.transcript_source)}${s.screen_source ? ` + 화면 글자(${s.screen_source.startsWith("vl:") ? "Qwen2.5-VL" : "Windows OCR"})` : ""}</dd>
         <dt>출처</dt><dd><button class="d-link" data-act="video">${esc(s.video_title)}</button>${s.channel ? `<br><small style="color:var(--muted)">${esc(s.channel)}</small>` : ""}</dd>
       </dl>
     </div>
@@ -283,8 +287,52 @@ function renderDetail(s) {
     if (act === "video") call("open_video", s.video_id);
     if (act === "quiz") startQuiz(s);
     if (act === "regen") regenerateQuiz(s, e.target.closest("button"));
+    if (act === "sections") regenerateSections(s, e.target.closest("button"));
+    if (act === "seek") call("open_video", s.video_id, Number(e.target.closest("[data-t]").dataset.t));
     if (act === "delete") deleteSkill(s, e.target.closest("button"));
   };
+}
+
+function timeText(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), r = sec % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+}
+
+function sectionsHtml(s) {
+  const sections = s.sections || [];
+  if (!sections.length) {
+    return `<div class="d-section"><h3>구간별 핵심</h3>
+      <p class="d-muted">아직 구간별 요약이 없어요.</p>
+      <button class="btn" data-act="sections" style="margin-top:10px">구간별 요약 만들기</button></div>`;
+  }
+  return `<div class="d-section"><h3>구간별 핵심</h3>
+    ${s.overview ? `<p class="d-overview">${esc(s.overview)}</p>` : ""}
+    <ul class="d-sections">
+      ${sections.map((sec) => `
+        <li>
+          <div class="d-sec-head"><span class="d-kind" data-kind="${esc(sec.kind)}">${KIND_NAME[sec.kind] || "지식"}</span><b>${esc(sec.title)}</b></div>
+          <p>${esc(sec.detail)}</p>
+          ${sec.ranges.length ? `<div class="d-times">${sec.ranges.map((r) =>
+            `<button class="d-time" data-act="seek" data-t="${r.start}" title="이 구간부터 영상 열기">${timeText(r.start)}–${timeText(r.end)}</button>`).join("")}</div>` : ""}
+        </li>`).join("")}
+    </ul>
+    <button class="btn btn-ghost d-small" data-act="sections">구간별 요약 다시 만들기</button>
+  </div>`;
+}
+
+async function regenerateSections(s, btn) {
+  btn.disabled = true;
+  btn.textContent = "만드는 중… (영상을 다시 읽어요)";
+  try {
+    const updated = await call("regenerate_sections", s.id);
+    toast("구간별 요약을 만들었어요");
+    renderDetail(updated);
+  } catch (err) {
+    toast(err.message, true);
+    btn.disabled = false;
+    btn.textContent = "구간별 요약 만들기";
+  }
 }
 
 async function regenerateQuiz(s, btn) {
@@ -329,7 +377,8 @@ $("#forge-form").addEventListener("submit", async (e) => {
       toast("이미 습득한 영상이에요. 기존 스킬을 보여줄게요.");
     } else {
       state.newId = data.id;
-      toast(data.quiz_count ? "새 스킬을 습득했어요" : "스킬을 습득했어요. 퀴즈는 상세 화면에서 다시 만들 수 있어요.");
+      const screen = data.screen_lines ? ` 화면 글자 ${data.screen_lines}줄을 반영했어요.` : "";
+      toast((data.quiz_count ? "새 스킬을 습득했어요." : "스킬을 습득했어요. 퀴즈는 상세 화면에서 다시 만들 수 있어요.") + screen);
     }
     state.selected = data.id;
     await loadAll();
@@ -500,7 +549,45 @@ async function openSettings() {
   }
   $("#settings-overlay").hidden = false;
   checkAi();
+  checkScreenText();
 }
+
+async function checkScreenText() {
+  const box = $("#screen-status");
+  box.innerHTML = `<p class="ai-status">확인 중…</p>`;
+  let st;
+  try { st = await call("screen_text_status"); } catch (err) { box.innerHTML = `<p class="ai-status bad">${esc(err.message)}</p>`; return; }
+  const link = (key, label) => `<button type="button" class="src-link" data-link="${key}">${label}</button>`;
+  const vl = st.vision_installed
+    ? `<li class="ok"><b>Qwen2.5-VL</b> 설치됨 (${esc(st.vision_model)})</li>`
+    : `<li><b>Qwen2.5-VL</b> 없음 · 약 6GB · Apache-2.0 · 한국어 자막·슬라이드를 가장 정확하게 읽어요
+         <div class="screen-actions"><button type="button" class="btn" id="pull-vision">Qwen2.5-VL 받기</button>
+         ${link("qwen_vl_library", "모델 페이지")} ${link("qwen_vl_license", "라이선스")}</div>
+         <div class="setup-progress" id="vision-progress" hidden><div class="bar"><span style="--m:0"></span></div>
+           <div class="setup-progress-row"><span id="vision-progress-label">준비 중</span><span id="vision-progress-num"></span></div></div></li>`;
+  const win = st.windows_ocr.available
+    ? `<li class="ok"><b>Windows OCR</b> 사용 가능 (한국어)</li>`
+    : `<li><b>Windows OCR</b> 사용 불가 · ${esc(st.windows_ocr.reason)}
+         ${st.windows_ocr.reason.includes("한국어") ? link("windows_ocr_lang", "언어 팩 안내") : ""}</li>`;
+  box.innerHTML = `<ul class="screen-engines">${vl}${win}</ul>`;
+}
+
+$("#screen-status").addEventListener("click", async (e) => {
+  const key = e.target.closest("[data-link]")?.dataset.link;
+  if (key) { call("open_link", key).catch((err) => toast(err.message, true)); return; }
+  const btn = e.target.closest("#pull-vision");
+  if (!btn) return;
+  btn.disabled = true;
+  btn.textContent = "받는 중…";
+  $("#vision-progress").hidden = false;
+  try {
+    await call("setup_pull_model", "qwen2.5vl:7b");
+    toast("Qwen2.5-VL을 받았어요. 이제 화면 속 글자도 읽어요");
+  } catch (err) {
+    toast(err.message, true);
+  }
+  checkScreenText();
+});
 
 async function checkAi() {
   const status = $("#ai-status");
@@ -776,6 +863,13 @@ const PULL_STATUS = {
 };
 
 window.onSetupProgress = (p) => {
+  const vbar = $("#vision-progress:not([hidden]) .bar span");
+  if (vbar) {
+    const r = p.total ? Math.min(1, p.completed / p.total) : 0;
+    vbar.style.setProperty("--m", r);
+    $("#vision-progress-label").textContent = PULL_STATUS[p.status] || "모델 내려받는 중";
+    $("#vision-progress-num").textContent = p.total ? `${gb(p.completed)} / ${gb(p.total)} GB · ${Math.round(r * 100)}%` : "";
+  }
   const bar = $("#setup-progress .bar span");
   if (!bar) return;
   const ratio = p.total ? Math.min(1, p.completed / p.total) : 0;

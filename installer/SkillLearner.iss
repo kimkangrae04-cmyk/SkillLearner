@@ -22,6 +22,7 @@ OutputBaseFilename=SkillLearner-Setup-v{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\skilllearner\assets\app.ico
 UninstallDisplayIcon={app}\SkillLearner.exe
 UninstallDisplayName=SkillLearner
 CloseApplications=yes

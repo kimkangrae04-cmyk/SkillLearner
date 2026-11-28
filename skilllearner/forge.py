@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Callable
 
@@ -82,9 +83,79 @@ def _lang(language: str) -> str:
     return LANG_NAMES.get(language, language)
 
 
-def make_notes(client: OllamaClient, text: str, language: str,
-               on_progress: Callable[[str], None] | None = None) -> str:
-    chunks = chunk_text(text)
+TYPO_RULE = (
+    "주의: '말:' 줄은 음성 인식 결과라 소리가 비슷한 오타가 있을 수 있다 (예: 마포대교→마포대기). "
+    "'화면:' 줄(영상에 보이는 글자), 영상 제목, 설명, 챕터에 나온 표기가 더 정확하니 그것을 기준으로 "
+    "고유명사·용어·숫자를 바로잡아 쓴다. 비유나 예시는 화자가 말하려는 뜻으로 해석한다."
+)
+
+
+def chunk_lines(text: str, max_chars: int = 6000) -> list[str]:
+    """줄 단위(시간 표시 유지)로 max_chars 이하 조각으로 나눈다."""
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        while len(line) > max_chars:      # 한 줄이 너무 길면 자른다
+            chunks.extend(["\n".join(current)] if current else [])
+            current, size = [], 0
+            chunks.append(line[:max_chars])
+            line = line[max_chars:]
+        if size + len(line) + 1 > max_chars and current:
+            chunks.append("\n".join(current))
+            current, size = [], 0
+        current.append(line)
+        size += len(line) + 1
+    if current:
+        chunks.append("\n".join(current))
+    return chunks
+
+
+def build_timeline(segments, screen=None, block_seconds: float = 20.0) -> str:
+    """말(약 20초씩 묶음)과 화면 글자를 시간순으로 섞은 대본.
+    예: [2:16] 말: 간단히 말해서 올림픽대로가 막히면 ...
+        [2:18] 화면: 그냥 마포대교를 타면 되는 거예요"""
+    from .transcript import fmt_time
+
+    events: list[tuple[float, str]] = []
+    block_start, block_text = None, []
+    for seg in segments:
+        if block_start is None:
+            block_start = seg.start
+        block_text.append(seg.text)
+        if seg.end - block_start >= block_seconds:
+            events.append((block_start, "말: " + " ".join(block_text)))
+            block_start, block_text = None, []
+    if block_text:
+        events.append((block_start or 0.0, "말: " + " ".join(block_text)))
+    for item in screen or []:
+        events.append((item.start, "화면: " + item.text.replace("\n", " / ")))
+    events.sort(key=lambda e: e[0])
+    return "\n".join(f"[{fmt_time(t)}] {line}" for t, line in events)
+
+
+def build_context(video) -> str:
+    """영상 제목·채널·설명·챕터: 오타 보정과 구간 나누기의 단서."""
+    from .transcript import fmt_time
+
+    lines = [f"영상 제목: {video.title}"]
+    if getattr(video, "channel", ""):
+        lines.append(f"채널: {video.channel}")
+    if getattr(video, "duration", 0):
+        lines.append(f"길이: {fmt_time(video.duration)} ({int(video.duration)}초)")
+    if getattr(video, "chapters", None):
+        lines.append("챕터: " + "; ".join(f"{fmt_time(t)} {title}" for t, title in video.chapters))
+    desc = (getattr(video, "description", "") or "").strip()
+    if desc:
+        lines.append("설명: " + desc[:1200])
+    return "\n".join(lines)
+
+
+def make_notes(client: OllamaClient, timeline: str, language: str,
+               on_progress: Callable[[str], None] | None = None, context: str = "") -> str:
+    chunks = chunk_lines(timeline)
     if not chunks:
         raise LLMError("요약할 내용이 비어 있어요.")
     if len(chunks) == 1:
@@ -95,14 +166,15 @@ def make_notes(client: OllamaClient, text: str, language: str,
             on_progress(f"긴 영상이라 나눠서 읽는 중 ({i}/{len(chunks)})")
         notes.append(client.chat(
             system=(f"너는 강의 노트 정리자다. {_lang(language)}로 답한다. "
-                    "주어진 자막 구간에서 배울 수 있는 기술, 절차, 수치, 주의점만 "
-                    "글머리표로 간결하게 정리한다. 인사말·광고·잡담은 버린다."),
-            user=chunk,
+                    "주어진 대본 구간에서 배울 수 있는 기술, 절차, 수치, 주의점만 "
+                    "글머리표로 간결하게 정리한다. 각 글머리표 앞에 대본의 [시간]을 그대로 붙인다. "
+                    "인사말·광고·잡담은 버린다. " + TYPO_RULE),
+            user=f"{context}\n\n대본:\n{chunk}" if context else chunk,
         ))
     return "\n".join(notes)
 
 
-def forge_skill(client: OllamaClient, notes: str, title: str, language: str) -> dict:
+def forge_skill(client: OllamaClient, notes: str, title: str, language: str, context: str = "") -> dict:
     data = client.chat_json(
         system=(
             f"너는 학습 내용을 RPG 게임의 스킬(어빌리티)로 바꾸는 디자이너다. 모든 값은 {_lang(language)}로 쓴다.\n"
@@ -116,12 +188,119 @@ def forge_skill(client: OllamaClient, notes: str, title: str, language: str) -> 
             "- steps: 실제로 따라 할 수 있는 핵심 단계 3~7개\n"
             "- tips: 흔한 실수와 요령 2~4개\n"
             "- practice: 오늘 바로 해 볼 수 있는 연습 과제 한 가지\n"
-            "영상에 없는 내용을 지어내지 않는다."
+            "영상에 없는 내용을 지어내지 않는다. 스킬 이름에 음성 인식 오타를 그대로 쓰지 않는다.\n" + TYPO_RULE
         ),
-        user=f"영상 제목: {title}\n\n내용:\n{notes}",
+        user=f"{context or '영상 제목: ' + title}\n\n내용:\n{notes}",
         schema=SKILL_SCHEMA,
     )
     return normalize_skill(data, title)
+
+
+# ---------- 구간별 핵심 ----------
+SECTION_KINDS = ["competency", "knowledge", "skill", "mindset"]
+
+SECTIONS_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "overview": {"type": "string"},
+        "sections": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "detail": {"type": "string"},
+                    "kind": {"type": "string", "enum": SECTION_KINDS},
+                    "ranges": {"type": "array", "items": {
+                        "type": "object",
+                        "properties": {"start": {"type": "integer"}, "end": {"type": "integer"}},
+                        "required": ["start", "end"]}},
+                },
+                "required": ["title", "detail", "kind", "ranges"],
+            },
+        },
+    },
+    "required": ["overview", "sections"],
+}
+
+SECTIONS_RULES = (
+    "각 항목은 화자가 말과 맥락으로 강조하는 '필요한 역량·지식·스킬·태도' 하나다.\n"
+    "- title: 핵심을 담은 짧은 제목 (예: \"'Thing' 활용하기\", \"림프 모드(Limp mode) 개념\")\n"
+    "- detail: 화자가 무엇을, 왜 말하는지 한두 문장. 비유는 뜻을 풀어서 설명한다\n"
+    "- kind: competency(역량) | knowledge(지식) | skill(스킬, 실제 행동 방법) | mindset(태도·관점)\n"
+    "- ranges: 그 내용이 나오는 영상 구간 [{start, end}] (초 단위 정수, 대본의 [시간] 기준). "
+    "같은 내용이 여러 번 나오면 여러 구간을 넣는다\n"
+)
+
+
+def _sections_call(client: OllamaClient, system_extra: str, user: str, language: str) -> dict:
+    return client.chat_json(
+        system=(f"너는 강의 영상을 구간별로 분석하는 학습 코치다. 모든 글은 {_lang(language)}로 쓴다.\n"
+                + SECTIONS_RULES + system_extra + "\n" + TYPO_RULE),
+        user=user,
+        schema=SECTIONS_SCHEMA,
+    )
+
+
+def forge_sections(client: OllamaClient, timeline: str, context: str, language: str,
+                   duration: float = 0.0, on_progress: Callable[[str], None] | None = None) -> dict:
+    """{'overview': 한두 문장, 'sections': [{title, detail, kind, ranges:[{start,end}]}]}"""
+    chunks = chunk_lines(timeline, max_chars=7000)
+    if not chunks:
+        return {"overview": "", "sections": []}
+    if len(chunks) == 1:
+        data = _sections_call(
+            client, "- overview: 영상 전체가 다루는 내용을 한두 문장으로\n- sections: 3~7개, 영상 순서대로",
+            f"{context}\n\n대본:\n{chunks[0]}", language)
+        return normalize_sections(data, duration)
+
+    partial = []
+    for i, chunk in enumerate(chunks, 1):
+        if on_progress:
+            on_progress(f"구간별 핵심 찾는 중 ({i}/{len(chunks)})")
+        data = _sections_call(client, "- overview: 이 구간 요약 한 문장\n- sections: 이 구간에서 1~3개",
+                              f"{context}\n\n대본 일부 ({i}/{len(chunks)}):\n{chunk}", language)
+        partial.extend(normalize_sections(data, duration)["sections"])
+    if on_progress:
+        on_progress("구간별 핵심 합치는 중")
+    data = _sections_call(
+        client,
+        "아래는 영상의 여러 구간에서 뽑은 항목이다. 겹치는 항목은 합치고(구간도 합친다) 중요한 것 4~8개만 남긴다.\n"
+        "- overview: 영상 전체가 다루는 내용을 한두 문장으로",
+        f"{context}\n\n항목:\n{json.dumps(partial, ensure_ascii=False)}", language)
+    return normalize_sections(data, duration)
+
+
+def normalize_sections(data: dict, duration: float = 0.0) -> dict:
+    limit = int(duration) if duration else None
+    sections = []
+    for item in (data.get("sections") if isinstance(data, dict) else None) or []:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title", "")).strip()
+        detail = str(item.get("detail", "")).strip()
+        if not title:
+            continue
+        kind = str(item.get("kind", "")).strip().lower()
+        ranges = []
+        for r in item.get("ranges") or []:
+            try:
+                start, end = int(float(r.get("start", 0))), int(float(r.get("end", 0)))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            start = max(0, start)
+            end = max(start, end)
+            if limit is not None:
+                if start > limit:
+                    continue
+                end = min(end, limit)
+            ranges.append({"start": start, "end": end})
+        ranges.sort(key=lambda r: r["start"])
+        sections.append({"title": title[:80], "detail": detail[:400],
+                         "kind": kind if kind in SECTION_KINDS else "knowledge", "ranges": ranges[:4]})
+    sections.sort(key=lambda s: s["ranges"][0]["start"] if s["ranges"] else 10 ** 9)
+    overview = str(data.get("overview", "")).strip() if isinstance(data, dict) else ""
+    return {"overview": overview[:500], "sections": sections[:10]}
 
 
 def normalize_skill(data: dict, fallback_name: str) -> dict:

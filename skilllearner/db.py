@@ -18,7 +18,12 @@ DEFAULT_SETTINGS = {
     "use_whisper": True,
     "whisper_model": "small",
     "quiz_count": 5,
+    "screen_text": "auto",          # 화면 글자 읽기: auto | vl | winocr | off
+    "vision_model": "qwen2.5vl:7b",
+    "screen_text_always": False,    # 사람이 만든 자막이 있어도 화면 글자를 읽을지
 }
+
+CHOICES = {"screen_text": {"auto", "vl", "winocr", "off"}, "output_language": {"ko", "en"}}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS skills (
@@ -84,9 +89,16 @@ class Store:
 
     def _migrate(self) -> None:
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(skills)")}
-        if "icon" not in cols:  # v0.2.1: 스킬 아이콘
-            self._conn.execute("ALTER TABLE skills ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
-            self._conn.commit()
+        added = {
+            "icon": "TEXT NOT NULL DEFAULT ''",              # v0.2.1 스킬 아이콘
+            "sections": "TEXT NOT NULL DEFAULT '[]'",        # v0.2.3 구간별 핵심
+            "overview": "TEXT NOT NULL DEFAULT ''",
+            "screen_source": "TEXT NOT NULL DEFAULT ''",     # v0.2.3 화면 글자 읽기에 쓴 엔진
+        }
+        for name, decl in added.items():
+            if name not in cols:
+                self._conn.execute(f"ALTER TABLE skills ADD COLUMN {name} {decl}")
+        self._conn.commit()
 
     # ---------- 설정 ----------
     def get_settings(self) -> dict:
@@ -111,6 +123,8 @@ class Store:
                     value = max(1, min(10, int(value)))
                 else:
                     value = str(value).strip() or current[key]
+                    if key in CHOICES and value not in CHOICES[key]:
+                        value = current[key]
                 self._conn.execute(
                     "INSERT INTO settings(key, value) VALUES(?, ?) "
                     "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -119,7 +133,8 @@ class Store:
         return self.get_settings()
 
     # ---------- 스킬 ----------
-    def add_skill(self, skill: dict, video: dict, notes: str, quiz: list[dict]) -> int:
+    def add_skill(self, skill: dict, video: dict, notes: str, quiz: list[dict],
+                  extras: dict | None = None) -> int:
         now = mastery.now_utc().isoformat()
         with self._lock, self._conn:
             cur = self._conn.execute(
@@ -136,6 +151,11 @@ class Store:
             )
             skill_id = cur.lastrowid
             self._insert_quiz(skill_id, quiz)
+            extras = extras or {}
+            self._conn.execute(
+                "UPDATE skills SET sections = ?, overview = ?, screen_source = ? WHERE id = ?",
+                (json.dumps((extras.get("summary") or {}).get("sections", []), ensure_ascii=False),
+                 (extras.get("summary") or {}).get("overview", ""), extras.get("screen_source", ""), skill_id))
         return skill_id
 
     def _insert_quiz(self, skill_id: int, quiz: list[dict]) -> None:
@@ -145,6 +165,14 @@ class Store:
             [(skill_id, q["question"], json.dumps(q["choices"], ensure_ascii=False),
               q["answer_index"], q["hint"], q["explanation"]) for q in quiz],
         )
+
+    def set_summary(self, skill_id: int, summary: dict, screen_source: str | None = None) -> None:
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE skills SET sections = ?, overview = ? WHERE id = ?",
+                (json.dumps(summary.get("sections", []), ensure_ascii=False), summary.get("overview", ""), skill_id))
+            if screen_source is not None:
+                self._conn.execute("UPDATE skills SET screen_source = ? WHERE id = ?", (screen_source, skill_id))
 
     def replace_quiz(self, skill_id: int, quiz: list[dict]) -> None:
         with self._lock, self._conn:
@@ -204,6 +232,9 @@ class Store:
                 "video_title": row["video_title"],
                 "channel": row["channel"],
                 "transcript_source": row["transcript_source"],
+                "screen_source": row["screen_source"],
+                "overview": row["overview"],
+                "sections": json.loads(row["sections"] or "[]"),
                 "stability": round(row["stability"], 2),
                 "history": self._history(row["id"]),
                 "quiz_count": self._quiz_count(row["id"]),

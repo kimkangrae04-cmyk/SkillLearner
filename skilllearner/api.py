@@ -8,7 +8,7 @@ import traceback
 import webbrowser
 from typing import Any
 
-from . import forge, setup
+from . import forge, setup, visual
 from .db import Store
 from .llm import LLMError, OllamaClient
 from .transcript import TranscriptError, get_video_text, parse_video_id
@@ -73,7 +73,8 @@ class Api:
 
     def setup_pull_model(self, model: str) -> dict:
         model = str(model).strip()
-        allowed = {m["name"] for m in setup.RECOMMENDED_MODELS} | {self._store.get_settings()["ollama_model"]}
+        vision = {m["name"] for m in setup.VISION_MODELS}
+        allowed = {m["name"] for m in setup.RECOMMENDED_MODELS} | vision | {self._store.get_settings()["ollama_model"]}
         if model not in allowed:
             return _fail("목록에 있는 모델만 받을 수 있어요.")
         if not self._setup_busy.acquire(blocking=False):
@@ -82,7 +83,8 @@ class Api:
         try:
             url = self._store.get_settings()["ollama_url"]
             setup.pull_model(url, model, lambda d: self._setup_progress("model", d), self._setup_cancel)
-            self._store.save_settings({"ollama_model": model})
+            # 비전 모델은 화면 글자용, 나머지는 요약용 모델로 설정한다
+            self._store.save_settings({"vision_model": model} if model in vision else {"ollama_model": model})
             return self.setup_status()
         except setup.SetupError as exc:
             return _fail(str(exc))
@@ -161,8 +163,10 @@ class Api:
         self._store.delete_skill(int(skill_id))
         return _ok()
 
-    def open_video(self, video_id: str) -> dict:
-        webbrowser.open(f"https://www.youtube.com/watch?v={video_id}")
+    def open_video(self, video_id: str, seconds: int = 0) -> dict:
+        video_id = parse_video_id(str(video_id))
+        suffix = f"&t={int(seconds)}s" if seconds else ""
+        webbrowser.open(f"https://www.youtube.com/watch?v={video_id}{suffix}")
         return _ok()
 
     # ---------- 스킬 습득 ----------
@@ -179,6 +183,23 @@ class Api:
         finally:
             self._busy.release()
 
+    def _read_screen(self, video, settings: dict, step: str) -> tuple[list, str, str]:
+        """화면 글자 읽기. (글자 목록, 사용한 엔진, 건너뛴 이유)."""
+        if not (video.speech_may_have_typos or settings["screen_text_always"]):
+            return [], "", "사람이 만든 정확한 자막이 있어 화면 읽기를 건너뛰었어요"
+        engine, reason = visual.pick_engine(settings["screen_text"], settings["ollama_url"],
+                                            settings["vision_model"], "ko")
+        if engine is None:
+            return [], "", reason
+        try:
+            texts = visual.read_screen_text(
+                video.video_id, engine, settings["ollama_url"], settings["vision_model"],
+                video.duration, "ko", on_progress=lambda d: self._progress(step, d))
+        except visual.ScreenTextError as exc:
+            return [], "", str(exc)
+        source = f"vl:{settings['vision_model']}" if engine == "vl" else "winocr"
+        return texts, source, ""
+
     def _acquire(self, url: str) -> dict:
         settings = self._store.get_settings()
         lang = settings["output_language"]
@@ -190,18 +211,32 @@ class Api:
         client = self._client()
         client.list_models()  # 자막을 받기 전에 AI 연결부터 확인
 
-        self._progress("transcript", "영상 자막 가져오는 중")
+        self._progress("transcript", "영상 자막과 정보 가져오는 중")
         video = get_video_text(
             url, languages=[lang, "ko", "en"], whisper_model=settings["whisper_model"],
             use_whisper=settings["use_whisper"],
             on_progress=lambda d: self._progress("transcript", d))
 
+        self._progress("screen", "화면 속 글자 읽기 준비 중")
+        screen, screen_source, skipped = self._read_screen(video, settings, "screen")
+        if skipped:
+            self._progress("screen", skipped)
+        context = forge.build_context(video)
+        timeline = forge.build_timeline(video.segments, screen)
+
         self._progress("notes", "핵심 내용 정리하는 중")
-        notes = forge.make_notes(client, video.text, lang,
+        notes = forge.make_notes(client, timeline, lang, context=context,
                                  on_progress=lambda d: self._progress("notes", d))
 
         self._progress("skill", "스킬 카드 만드는 중")
-        skill = forge.forge_skill(client, notes, video.title, lang)
+        skill = forge.forge_skill(client, notes, video.title, lang, context=context)
+
+        self._progress("sections", "구간별 핵심 정리하는 중")
+        try:
+            summary = forge.forge_sections(client, timeline, context, lang, video.duration,
+                                           on_progress=lambda d: self._progress("sections", d))
+        except LLMError:
+            summary = {"overview": "", "sections": []}   # 실패해도 나중에 다시 만들 수 있다
 
         self._progress("quiz", "복습 퀴즈 만드는 중")
         try:
@@ -213,9 +248,47 @@ class Api:
             skill,
             {"video_id": video.video_id, "title": video.title,
              "channel": video.channel, "source": video.source},
-            notes, quiz)
+            notes, quiz, extras={"summary": summary, "screen_source": screen_source})
         self._progress("done", "습득 완료")
-        return _ok({"id": skill_id, "duplicate": False, "quiz_count": len(quiz)})
+        return _ok({"id": skill_id, "duplicate": False, "quiz_count": len(quiz),
+                    "screen_lines": len(screen), "screen_note": skipped})
+
+    def regenerate_sections(self, skill_id: int) -> dict:
+        """구간별 핵심을 (다시) 만든다. 예전 스킬은 시간 정보가 없어서 영상을 다시 읽는다."""
+        if not self._busy.acquire(blocking=False):
+            return _fail("다른 스킬을 습득하는 중이에요. 끝난 뒤 다시 시도해 주세요.")
+        try:
+            settings = self._store.get_settings()
+            skill = self._store.get_skill(int(skill_id), settings["decay_enabled"])
+            if not skill:
+                return _fail("스킬을 찾지 못했어요.")
+            lang = settings["output_language"]
+            client = self._client()
+            client.list_models()
+            self._progress("transcript", "영상 자막 다시 읽는 중")
+            video = get_video_text(skill["video_id"], languages=[lang, "ko", "en"],
+                                   whisper_model=settings["whisper_model"], use_whisper=settings["use_whisper"],
+                                   on_progress=lambda d: self._progress("transcript", d))
+            screen, screen_source, _ = self._read_screen(video, settings, "screen")
+            self._progress("sections", "구간별 핵심 정리하는 중")
+            summary = forge.forge_sections(client, forge.build_timeline(video.segments, screen),
+                                           forge.build_context(video), lang, video.duration,
+                                           on_progress=lambda d: self._progress("sections", d))
+            self._store.set_summary(int(skill_id), summary, screen_source or None)
+            self._progress("done", "완료")
+            return self.get_skill(skill_id)
+        except (TranscriptError, LLMError) as exc:
+            return _fail(str(exc))
+        finally:
+            self._busy.release()
+
+    def screen_text_status(self) -> dict:
+        s = self._store.get_settings()
+        return _ok({
+            "vision_model": s["vision_model"],
+            "vision_installed": visual.vision_model_installed(s["ollama_url"], s["vision_model"]),
+            "windows_ocr": visual.windows_ocr_status("ko"),
+        })
 
     # ---------- 스킬 맵 배치 ----------
     def get_layout(self) -> dict:

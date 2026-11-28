@@ -269,7 +269,7 @@ class UninstallApi:
         self._window = window
 
     def get_items(self) -> dict:
-        recommended = {m["name"] for m in setup.RECOMMENDED_MODELS}
+        recommended = {m["name"] for m in setup.RECOMMENDED_MODELS + setup.VISION_MODELS}
         return {"ok": True, "data": collect_items(self._settings["ollama_url"], recommended)}
 
     def run(self, selected: list) -> dict:

@@ -15,7 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist" / "SkillLearner"
-BUNDLED = ["pywebview", "youtube-transcript-api", "yt-dlp", "faster-whisper", "ctranslate2"]
+BUNDLED = ["pywebview", "youtube-transcript-api", "yt-dlp", "faster-whisper", "ctranslate2",
+           "av", "pillow", "winrt-runtime", "winrt-Windows.Media.Ocr", "winrt-Windows.Graphics.Imaging",
+           "winrt-Windows.Storage.Streams", "winrt-Windows.Globalization", "winrt-Windows.Foundation"]
 LICENSE_RE = re.compile(r"(LICEN[CS]E|COPYING|NOTICE|AUTHORS)", re.I)
 
 args = [
@@ -23,14 +25,15 @@ args = [
     "--noconfirm",
     "--windowed",
     "--name", "SkillLearner",
+    "--icon", str(ROOT / "skilllearner" / "assets" / "app.ico"),
     "--add-data", f"{ROOT / 'skilllearner' / 'web'}{os.pathsep}skilllearner/web",
     "--collect-all", "webview",
     "--collect-submodules", "youtube_transcript_api",
     "--collect-submodules", "yt_dlp",
 ]
 
-# Whisper가 설치돼 있으면 함께 묶는다 (자막 없는 영상 받아쓰기용)
-for package in ("faster_whisper", "ctranslate2"):
+# 설치돼 있으면 함께 묶는다: Whisper(받아쓰기), PyAV(장면 추출), winrt(Windows OCR)
+for package in ("faster_whisper", "ctranslate2", "av", "winrt"):
     if importlib.util.find_spec(package):
         args += ["--collect-all", package]
 

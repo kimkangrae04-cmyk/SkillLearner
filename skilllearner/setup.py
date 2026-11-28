@@ -32,6 +32,9 @@ OFFICIAL_LINKS = {
     "ollama_license": "https://github.com/ollama/ollama/blob/main/LICENSE",
     "qwen_library": "https://ollama.com/library/qwen2.5",
     "qwen_license": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/main/LICENSE",
+    "qwen_vl_library": "https://ollama.com/library/qwen2.5vl",
+    "qwen_vl_license": "https://huggingface.co/Qwen/Qwen2.5-VL-7B-Instruct/blob/main/LICENSE",
+    "windows_ocr_lang": "https://support.microsoft.com/windows/language-packs-for-windows-a5094319-a92d-18de-5b53-1cfc697cfca8",
 }
 
 # 마법사에서 고를 수 있는 모델. 모두 Apache 2.0 라이선스.
@@ -40,6 +43,12 @@ RECOMMENDED_MODELS = [
      "license": "Apache-2.0", "default": True},
     {"name": "qwen2.5:14b", "size": "약 9GB", "need": "그래픽카드 메모리 12GB 이상 권장 (더 정확함)",
      "license": "Apache-2.0", "default": False},
+]
+
+# 화면 글자 읽기용 비전 모델 (선택). 3B·72B는 Apache-2.0이 아니라서 7B만 제공한다.
+VISION_MODELS = [
+    {"name": "qwen2.5vl:7b", "size": "약 6GB", "need": "그래픽카드 메모리 8GB 이상 권장",
+     "license": "Apache-2.0", "default": True},
 ]
 
 Progress = Callable[[dict], None]

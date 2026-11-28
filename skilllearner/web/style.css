@@ -69,10 +69,7 @@ button, input, select { font: inherit; color: inherit; }
   background: linear-gradient(180deg, rgba(14,17,24,.95), rgba(7,8,12,.9));
 }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand-mark {
-  width: 22px; height: 22px; background: var(--accent);
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-}
+.brand-mark { width: 26px; height: 26px; display: block; }
 .brand-name { font: 700 15px/1 var(--mono); letter-spacing: .16em; }
 
 .forge { display: flex; gap: 8px; max-width: 720px; width: 100%; justify-self: center; }
@@ -309,6 +306,30 @@ button, input, select { font: inherit; color: inherit; }
 .d-meta dd { margin: 0; font-variant-numeric: tabular-nums; }
 .d-link { background: none; border: 0; padding: 0; color: var(--cyan); cursor: pointer; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
 
+.d-muted { color: var(--dim); font-size: 13px; }
+.d-overview { color: #c9d2db; margin: 0 0 12px; padding: 10px 12px; background: var(--bg-2); border-left: 3px solid var(--cyan); }
+.d-sections { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.d-sections li { padding-left: 12px; border-left: 1px solid var(--line-2); }
+.d-sec-head { display: flex; gap: 8px; align-items: baseline; }
+.d-sec-head b { font-size: 14px; }
+.d-sections p { margin: 4px 0 0; color: #c9d2db; font-size: 13px; line-height: 1.6; }
+.d-kind { flex: 0 0 auto; font: 700 10px/1 var(--mono); padding: 4px 6px; border: 1px solid currentColor; }
+.d-kind[data-kind="competency"] { color: var(--amber); }
+.d-kind[data-kind="knowledge"] { color: var(--r-rare); }
+.d-kind[data-kind="skill"] { color: var(--cyan); }
+.d-kind[data-kind="mindset"] { color: var(--r-epic); }
+.d-times { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.d-time {
+  background: none; border: 1px solid var(--line-2); padding: 2px 8px; cursor: pointer;
+  font: 600 12px var(--mono); color: var(--cyan); font-variant-numeric: tabular-nums;
+}
+.d-time:hover { border-color: var(--cyan); }
+.d-small { height: 30px; font-size: 12px; margin-top: 12px; }
+.screen-engines { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 8px; font-size: 13px; color: var(--muted); }
+.screen-engines li { padding: 8px 10px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.screen-engines li.ok { color: var(--cyan); }
+.screen-engines b { color: var(--text); }
+.screen-actions { display: flex; gap: 12px; align-items: center; margin-top: 8px; }
 .d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
 .d-actions .btn-accent { flex: 1 0 100%; height: 42px; }
 
