@@ -475,6 +475,7 @@ $("#settings-cancel").addEventListener("click", () => { $("#settings-overlay").h
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (!$("#quiz-overlay").hidden) closeQuiz();
+    else if (!$("#setup-overlay").hidden && !setup.working) closeSetup();
     else if (!$("#settings-overlay").hidden) $("#settings-overlay").hidden = true;
     return;
   }
@@ -483,6 +484,187 @@ document.addEventListener("keydown", (e) => {
     if (btn && !btn.disabled) answer(Number(e.key) - 1);
   }
 });
+
+/* ---------- 설정 마법사 ---------- */
+const setup = { status: null, poll: null, working: false, chosenModel: null };
+
+function gb(bytes) { return (bytes / 1024 ** 3).toFixed(2); }
+
+async function openSetup() {
+  $("#settings-overlay").hidden = true;
+  $("#setup-overlay").hidden = false;
+  await refreshSetup();
+}
+
+function closeSetup() {
+  clearInterval(setup.poll);
+  setup.poll = null;
+  $("#setup-overlay").hidden = true;
+}
+
+async function refreshSetup() {
+  try {
+    setup.status = await call("setup_status");
+  } catch (err) {
+    toast(err.message, true);
+    return;
+  }
+  if (!setup.working) renderSetup();
+}
+
+function setSetupStep(step) {
+  const order = ["ollama", "model", "done"];
+  const idx = order.indexOf(step);
+  document.querySelectorAll("#setup-steps li").forEach((li, i) => {
+    li.className = i < idx ? "done" : i === idx ? "active" : "";
+  });
+}
+
+function progressHtml(label) {
+  return `<div class="setup-progress" id="setup-progress">
+    <div class="bar"><span style="--m:0"></span></div>
+    <div class="setup-progress-row"><span id="setup-progress-label">${esc(label)}</span><span id="setup-progress-num"></span></div>
+  </div>`;
+}
+
+function renderSetup() {
+  const st = setup.status;
+  const body = $("#setup-body");
+  if (!st.running) {
+    setSetupStep("ollama");
+    const warn = st.windows_supported ? "" :
+      `<p class="setup-warn">Ollama는 Windows 10 22H2 이상에서 동작해요. 먼저 Windows를 업데이트해 주세요.</p>`;
+    if (st.installed) {
+      body.innerHTML = `${warn}
+        <p class="setup-text">Ollama가 설치돼 있지만 <b>꺼져 있어요</b>. 켜면 바로 다음 단계로 넘어가요.</p>
+        <div class="setup-actions"><button class="btn btn-accent" data-setup="start">Ollama 켜기</button></div>`;
+    } else {
+      const install = st.can_auto_install
+        ? `<button class="btn btn-accent" data-setup="install" ${st.windows_supported ? "" : "disabled"}>Ollama 설치하기</button>`
+        : `<button class="btn btn-accent" data-setup="page">Ollama 다운로드 페이지 열기</button>`;
+      body.innerHTML = `${warn}
+        <p class="setup-text">SkillLearner는 영상을 요약할 AI를 <b>내 PC에서</b> 돌려요. 이를 위해 무료 오픈소스 프로그램
+          <b>Ollama</b>(MIT 라이선스)가 필요해요. 영상 내용은 외부 서버로 보내지 않아요.</p>
+        <p class="setup-text">${st.can_auto_install
+          ? "아래 버튼을 누르면 Ollama 공식 설치 파일을 내려받아 설치 창을 열어 줘요. 설치 창에서 <b>Install</b>을 누르면 돼요."
+          : "Ollama 홈페이지에서 설치한 뒤 <b>다시 확인</b>을 눌러 주세요."}</p>
+        <div class="setup-actions">${install}<button class="btn" data-setup="recheck">다시 확인</button></div>`;
+    }
+    return;
+  }
+  if (!st.model_ready) {
+    setSetupStep("model");
+    const chosen = setup.chosenModel || st.recommended.find((m) => m.default)?.name || st.model;
+    const options = st.recommended.map((m) => `
+      <label class="model-option">
+        <input type="radio" name="setup-model" value="${esc(m.name)}" ${m.name === chosen ? "checked" : ""}>
+        <span><b>${esc(m.name)}</b><small>${esc(m.size)} · ${esc(m.need)} · ${esc(m.license)}</small></span>
+      </label>`).join("");
+    const installed = st.models.length
+      ? `<p class="setup-text" style="font-size:13px">이미 설치된 모델: ${st.models.map(esc).join(", ")} — 설정에서 이 모델을 골라 써도 돼요.</p>` : "";
+    body.innerHTML = `
+      <p class="setup-text">Ollama가 준비됐어요. 이제 요약에 쓸 <b>AI 모델</b>을 내려받아요. 처음 한 번만 받으면 돼요.</p>
+      <div class="model-options">${options}</div>
+      ${installed}
+      <div class="setup-actions"><button class="btn btn-accent" data-setup="pull">모델 받기</button></div>`;
+    return;
+  }
+  setSetupStep("done");
+  document.querySelectorAll("#setup-steps li").forEach((li) => li.className = "done");
+  body.innerHTML = `
+    <div class="setup-done">
+      <div class="empty-node" aria-hidden="true"></div>
+      <p class="setup-text"><b>준비 완료!</b> AI 모델 <b>${esc(st.model)}</b>을 사용해요.<br>
+        이제 배우고 싶은 유튜브 영상 링크를 붙여 넣고 습득해 보세요.</p>
+      <div class="setup-actions" style="justify-content:center"><button class="btn btn-accent" data-setup="finish">시작하기</button></div>
+    </div>`;
+}
+
+$("#setup-body").addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-setup]")?.dataset.setup;
+  if (!act) return;
+  const btn = e.target.closest("button");
+  if (act === "recheck") { await refreshSetup(); if (!setup.status.running) toast("아직 Ollama를 찾지 못했어요"); }
+  if (act === "page") call("open_download_page");
+  if (act === "finish") { closeSetup(); await loadAll(); }
+  if (act === "cancel") { call("setup_cancel"); btn.disabled = true; }
+  if (act === "start") {
+    btn.disabled = true; btn.textContent = "켜는 중…";
+    try { setup.status = await call("setup_start_ollama"); renderSetup(); }
+    catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = "Ollama 켜기"; }
+  }
+  if (act === "install") runInstall();
+  if (act === "pull") {
+    setup.chosenModel = document.querySelector("input[name=setup-model]:checked")?.value;
+    runPull(setup.chosenModel);
+  }
+});
+
+async function runInstall() {
+  setup.working = true;
+  $("#setup-body").innerHTML = `
+    <p class="setup-text">Ollama 공식 설치 파일을 내려받는 중이에요.</p>
+    ${progressHtml("내려받는 중")}
+    <div class="setup-actions"><button class="btn" data-setup="cancel">취소</button></div>`;
+  try {
+    await call("setup_install_ollama");
+    $("#setup-body").innerHTML = `
+      <p class="setup-text"><b>설치 창이 열렸어요.</b> 설치 창에서 <b>Install</b>을 눌러 주세요.
+        (Windows가 "이 앱이 디바이스를 변경하도록 허용하시겠어요?"라고 물으면 <b>예</b>를 누르세요.)</p>
+      <p class="setup-text">설치가 끝나면 자동으로 다음 단계로 넘어가요.</p>
+      <div class="setup-actions"><button class="btn" data-setup="recheck">다시 확인</button></div>`;
+    setup.working = false;
+    clearInterval(setup.poll);
+    setup.poll = setInterval(async () => {
+      if ($("#setup-overlay").hidden) return;
+      const st = await call("setup_status").catch(() => null);
+      if (st?.running) { clearInterval(setup.poll); setup.poll = null; setup.status = st; renderSetup(); }
+    }, 3000);
+  } catch (err) {
+    setup.working = false;
+    toast(err.message, true);
+    renderSetup();
+  }
+}
+
+async function runPull(model) {
+  setup.working = true;
+  $("#setup-body").innerHTML = `
+    <p class="setup-text"><b>${esc(model)}</b> 모델을 내려받는 중이에요. 인터넷 속도에 따라 몇 분에서 수십 분 걸려요.
+      중간에 멈춰도 다시 누르면 이어서 받아요.</p>
+    ${progressHtml("준비 중")}
+    <div class="setup-actions"><button class="btn" data-setup="cancel">취소</button></div>`;
+  try {
+    setup.status = await call("setup_pull_model", model);
+    state.settings = await call("get_settings");
+    toast("AI 모델을 받았어요");
+  } catch (err) {
+    toast(err.message, true);
+    await refreshSetup().catch(() => {});
+  }
+  setup.working = false;
+  renderSetup();
+}
+
+const PULL_STATUS = {
+  "pulling manifest": "모델 정보 확인 중",
+  "verifying sha256 digest": "파일 검증 중",
+  "writing manifest": "마무리 중",
+  "success": "완료",
+};
+
+window.onSetupProgress = (p) => {
+  const bar = $("#setup-progress .bar span");
+  if (!bar) return;
+  const ratio = p.total ? Math.min(1, p.completed / p.total) : 0;
+  bar.style.setProperty("--m", ratio);
+  let label = p.stage === "installer" ? "설치 파일 내려받는 중" : (PULL_STATUS[p.status] || "모델 내려받는 중");
+  $("#setup-progress-label").textContent = label;
+  $("#setup-progress-num").textContent = p.total ? `${gb(p.completed)} / ${gb(p.total)} GB · ${Math.round(ratio * 100)}%` : "";
+};
+
+$("#setup-later").addEventListener("click", closeSetup);
+$("#open-setup").addEventListener("click", openSetup);
 
 /* ---------- 시작 ---------- */
 function waitForApi() {
@@ -501,6 +683,13 @@ waitForApi().then(async (resolved) => {
   api = resolved;
   try {
     await loadAll();
+    // AI가 준비되지 않았으면 설정 마법사를 띄운다
+    const st = await call("setup_status");
+    if (!st.running || !st.model_ready) {
+      setup.status = st;
+      $("#setup-overlay").hidden = false;
+      renderSetup();
+    }
   } catch (err) {
     toast(err.message, true);
   }

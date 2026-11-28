@@ -18,6 +18,13 @@
     { id: 1, question: "재료를 잡는 손 모양으로 가장 안전한 것은?", choices: ["손가락을 쭉 편다", "손끝을 안으로 말아 고양이 손을 만든다", "엄지로 재료를 누른다", "손바닥 전체로 덮는다"], answer: 1, hint: "칼날에 가장 먼저 닿는 부위가 무엇일지 떠올려 보세요.", explanation: "손끝을 말면 마디가 칼 옆면 가이드가 되어 손끝이 칼날에 닿지 않아요." },
     { id: 2, question: "칼질할 때 칼의 움직임으로 맞는 것은?", choices: ["위에서 아래로 내리찍는다", "칼끝을 도마에 붙이고 앞으로 밀며 썬다", "톱질하듯 앞뒤로 빠르게", "칼을 비스듬히 눕힌다"], answer: 1, hint: "칼끝이 어디에 붙어 있다고 했나요?", explanation: "밀어 썰면 힘이 적게 들고 단면이 깔끔해요." },
   ];
+  const q = new URLSearchParams(location.search).get("setup") || "ready";
+  const mockSetup = { installed: q !== "none", running: q === "model" || q === "ready", model: q === "ready" };
+  const setupState = () => ({ platform: "win32", windows_supported: true, installed: mockSetup.installed || mockSetup.running,
+    running: mockSetup.running, models: [], model: "qwen2.5:7b", model_ready: mockSetup.running && mockSetup.model,
+    can_auto_install: true, download_page: "https://ollama.com/download",
+    recommended: [{ name: "qwen2.5:7b", size: "약 4.7GB", need: "그래픽카드 메모리 8GB 이상 권장", license: "Apache-2.0", default: true },
+                  { name: "qwen2.5:14b", size: "약 9GB", need: "그래픽카드 메모리 12GB 이상 권장 (더 정확함)", license: "Apache-2.0", default: false }] });
   const ok = (data) => Promise.resolve({ ok: true, data });
   const settings = { decay_enabled: true, ollama_url: "http://localhost:11434", ollama_model: "qwen2.5:7b", output_language: "ko", use_whisper: true, whisper_model: "small", quiz_count: 5 };
   const api = {
@@ -41,6 +48,20 @@
     },
     finish_quiz: (id) => ok(skills.find((s) => s.id === id)),
     regenerate_quiz: () => ok({ quiz_count: 5 }),
+    setup_status: () => ok(setupState()),
+    setup_start_ollama: () => { mockSetup.running = true; return ok(setupState()); },
+    setup_install_ollama: () => new Promise((r) => {
+      let done = 0; const total = 1.2e9;
+      const t = setInterval(() => { done = Math.min(total, done + 2e8); window.onSetupProgress({ stage: "installer", completed: done, total });
+        if (done >= total) { clearInterval(t); r({ ok: true, data: null }); setTimeout(() => { mockSetup.running = true; }, 2000); } }, 300);
+    }),
+    setup_pull_model: (m) => new Promise((r) => {
+      let done = 0; const total = 4.7e9;
+      const t = setInterval(() => { done = Math.min(total, done + 6e8); window.onSetupProgress({ stage: "model", status: "pulling", completed: done, total });
+        if (done >= total) { clearInterval(t); mockSetup.model = true; r({ ok: true, data: setupState() }); } }, 300);
+    }),
+    setup_cancel: () => ok(),
+    open_download_page: () => ok(),
   };
   window.pywebview = { api };
   window.dispatchEvent(new Event("pywebviewready"));

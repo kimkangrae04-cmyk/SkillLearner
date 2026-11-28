@@ -331,6 +331,44 @@ button, input, select { font: inherit; color: inherit; }
 }
 .toast.error { border-left-color: var(--rust); }
 
+/* 설정 마법사 */
+.setup-panel { width: min(600px, calc(100vw - 48px)); }
+.setup-steps { list-style: none; display: flex; gap: 8px; padding: 0; margin: 18px 0 22px; counter-reset: st; }
+.setup-steps li {
+  flex: 1; counter-increment: st; padding: 8px 10px; font-size: 13px; color: var(--dim);
+  border-top: 2px solid var(--line-2);
+}
+.setup-steps li::before { content: counter(st) " "; font: 700 12px var(--mono); }
+.setup-steps li.active { color: var(--text); border-color: var(--accent); }
+.setup-steps li.done { color: var(--cyan); border-color: var(--cyan); }
+.setup-text { margin: 0 0 14px; color: #c9d2db; }
+.setup-text b { color: var(--text); }
+.setup-warn { padding: 10px 12px; border-left: 3px solid var(--amber); background: rgba(255,191,60,.08); margin: 0 0 14px; font-size: 13px; }
+.setup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.setup-foot { display: flex; justify-content: flex-end; margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.setup-progress { margin-top: 14px; }
+.setup-progress .bar { height: 8px; }
+.setup-progress .bar span { background: var(--accent); }
+.setup-progress-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.model-options { display: grid; gap: 8px; }
+.model-option {
+  display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; cursor: pointer;
+  background: var(--bg-2); border: 1px solid var(--line-2);
+}
+.model-option:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.model-option input { margin-top: 4px; accent-color: var(--accent); }
+.model-option b { display: block; font-family: var(--mono); }
+.model-option small { color: var(--muted); }
+.setup-done { text-align: center; padding: 12px 0; }
+.setup-done .empty-node { border-style: solid; border-color: var(--cyan); background: rgba(56,225,220,.1); margin-bottom: 20px; }
+
+.field-actions { margin: 4px 0 8px 142px; }
+.licenses { font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+.licenses code { font-family: var(--mono); color: var(--text); }
+.license-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; font-size: 13px; }
+.license-list span { font: 600 11px var(--mono); color: var(--cyan); margin-left: 6px; }
+.license-list small { color: var(--dim); margin-left: 6px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 }

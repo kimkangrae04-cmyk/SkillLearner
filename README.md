@@ -15,7 +15,12 @@ SkillLearner은 배우고 싶은 기술이 담긴 유튜브 영상 링크를 넣
 
 ## Windows에서 바로 쓰기
 
-[Releases](https://github.com/kimkangrae04-cmyk/SkillLearner/releases)에서 `SkillLearner-windows-*.zip`을 내려받아 압축을 풀고 `SkillLearner.exe`를 실행하세요. Ollama는 따로 설치해야 해요 (아래 2번).
+[Releases](https://github.com/kimkangrae04-cmyk/SkillLearner/releases)에서 `SkillLearner-windows-*.zip`을 내려받아 압축을 풀고 `SkillLearner.exe`를 실행하세요.
+
+- **Python 설치는 필요 없어요.** 실행 파일 안에 포함돼 있어요.
+- **처음 실행하면 설정 마법사**가 떠요. 버튼을 누르면 Ollama 공식 설치 파일을 받아 설치 창을 열어 주고, 설치가 끝나면 AI 모델(qwen2.5:7b, 약 4.7GB)을 앱 안에서 바로 받아요. 터미널을 열 필요가 없어요.
+- 마법사는 설정 화면에서 언제든 다시 열 수 있어요.
+- 사용한 오픈소스의 라이선스는 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)에 정리돼 있어요.
 
 ## 준비 (소스로 실행할 때)
 

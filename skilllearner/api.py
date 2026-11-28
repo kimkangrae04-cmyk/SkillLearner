@@ -8,7 +8,7 @@ import traceback
 import webbrowser
 from typing import Any
 
-from . import forge
+from . import forge, setup
 from .db import Store
 from .llm import LLMError, OllamaClient
 from .transcript import TranscriptError, get_video_text, parse_video_id
@@ -27,6 +27,8 @@ class Api:
         self._store = store
         self._window = None
         self._busy = threading.Lock()
+        self._setup_busy = threading.Lock()
+        self._setup_cancel = threading.Event()
 
     def attach_window(self, window) -> None:
         self._window = window
@@ -40,6 +42,60 @@ class Api:
         if self._window is not None:
             payload = json.dumps({"step": step, "detail": detail}, ensure_ascii=False)
             self._window.evaluate_js(f"window.onForgeProgress && window.onForgeProgress({payload})")
+
+    def _setup_progress(self, stage: str, data: dict) -> None:
+        if self._window is not None:
+            payload = json.dumps({"stage": stage, **data}, ensure_ascii=False)
+            self._window.evaluate_js(f"window.onSetupProgress && window.onSetupProgress({payload})")
+
+    # ---------- 설정 마법사 ----------
+    def setup_status(self) -> dict:
+        s = self._store.get_settings()
+        return _ok(setup.status(s["ollama_url"], s["ollama_model"]))
+
+    def setup_start_ollama(self) -> dict:
+        s = self._store.get_settings()
+        if setup.start_ollama(s["ollama_url"]):
+            return self.setup_status()
+        return _fail("Ollama를 켜지 못했어요. 시작 메뉴에서 Ollama를 직접 실행해 주세요.")
+
+    def setup_install_ollama(self) -> dict:
+        if not self._setup_busy.acquire(blocking=False):
+            return _fail("이미 진행 중인 작업이 있어요.")
+        self._setup_cancel.clear()
+        try:
+            setup.install_ollama(lambda d: self._setup_progress("installer", d), self._setup_cancel)
+            return _ok()
+        except setup.SetupError as exc:
+            return _fail(str(exc))
+        finally:
+            self._setup_busy.release()
+
+    def setup_pull_model(self, model: str) -> dict:
+        model = str(model).strip()
+        allowed = {m["name"] for m in setup.RECOMMENDED_MODELS} | {self._store.get_settings()["ollama_model"]}
+        if model not in allowed:
+            return _fail("목록에 있는 모델만 받을 수 있어요.")
+        if not self._setup_busy.acquire(blocking=False):
+            return _fail("이미 진행 중인 작업이 있어요.")
+        self._setup_cancel.clear()
+        try:
+            url = self._store.get_settings()["ollama_url"]
+            setup.pull_model(url, model, lambda d: self._setup_progress("model", d), self._setup_cancel)
+            self._store.save_settings({"ollama_model": model})
+            return self.setup_status()
+        except setup.SetupError as exc:
+            return _fail(str(exc))
+        finally:
+            self._setup_busy.release()
+
+    def setup_cancel(self) -> dict:
+        self._setup_cancel.set()
+        return _ok()
+
+    def open_download_page(self) -> dict:
+        webbrowser.open(setup.OLLAMA_DOWNLOAD_PAGE)
+        return _ok()
 
     # ---------- 상태 ----------
     def get_settings(self) -> dict:

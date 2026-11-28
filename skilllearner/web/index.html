@@ -116,6 +116,7 @@
           <datalist id="model-list"></datalist>
         </label>
         <p class="ai-status" id="ai-status"></p>
+        <div class="field-actions"><button type="button" class="btn" id="open-setup">설정 마법사 다시 열기</button></div>
         <label class="field">
           <span>스킬 카드 언어</span>
           <select name="output_language">
@@ -146,11 +147,42 @@
         </label>
       </fieldset>
 
+      <fieldset>
+        <legend>오픈소스 라이선스</legend>
+        <p class="licenses">SkillLearner는 다음 오픈소스 소프트웨어와 모델을 사용해요. 정리된 목록은 앱 폴더의 <code>THIRD_PARTY_LICENSES.md</code>, 라이선스 전문은 <code>licenses</code> 폴더에 있어요.</p>
+        <ul class="license-list">
+          <li><b>Ollama</b> <span>MIT</span> <small>별도 설치, 공식 설치 파일 사용</small></li>
+          <li><b>Qwen2.5 7B / 14B</b> <span>Apache-2.0</span> <small>© Alibaba Cloud, Ollama로 내려받음</small></li>
+          <li><b>faster-whisper · CTranslate2</b> <span>MIT</span></li>
+          <li><b>Whisper 모델</b> <span>MIT</span> <small>© OpenAI, 처음 사용할 때 내려받음</small></li>
+          <li><b>pywebview</b> <span>BSD-3-Clause</span></li>
+          <li><b>youtube-transcript-api</b> <span>MIT</span></li>
+          <li><b>yt-dlp</b> <span>Unlicense</span></li>
+        </ul>
+      </fieldset>
+
       <div class="settings-actions">
         <button type="button" class="btn" id="settings-cancel">취소</button>
         <button type="submit" class="btn btn-accent">저장</button>
       </div>
     </form>
+  </div>
+
+  <!-- 첫 실행 설정 마법사 -->
+  <div class="overlay" id="setup-overlay" hidden>
+    <div class="panel setup-panel" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <p class="eyebrow">처음 설정</p>
+      <h2 id="setup-title">AI 준비하기</h2>
+      <ol class="setup-steps" id="setup-steps">
+        <li data-step="ollama">Ollama</li>
+        <li data-step="model">AI 모델</li>
+        <li data-step="done">완료</li>
+      </ol>
+      <div id="setup-body"></div>
+      <div class="setup-foot">
+        <button type="button" class="btn btn-ghost" id="setup-later">나중에 하기</button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" hidden></div>
