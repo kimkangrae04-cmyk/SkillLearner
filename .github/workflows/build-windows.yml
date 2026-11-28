@@ -1,0 +1,56 @@
+name: Windows 빌드
+
+on:
+  push:
+    tags: ["v*"]        # v0.1.0 같은 태그를 올리면 빌드 후 Releases에 업로드
+  workflow_dispatch:    # Actions 탭에서 직접 실행도 가능
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 패키지 설치
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pytest
+
+      - name: 테스트
+        run: python -m pytest -q
+
+      - name: 실행 파일 빌드
+        run: python scripts/build.py
+
+      - name: 압축
+        shell: pwsh
+        run: |
+          $name = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "dev" }
+          Compress-Archive -Path dist/SkillLearner -DestinationPath "SkillLearner-windows-$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkillLearner-windows
+          path: SkillLearner-windows-*.zip
+
+      - name: Releases에 올리기
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: SkillLearner-windows-*.zip
+          body: |
+            ## Windows용 SkillLearner
+
+            1. 아래 `SkillLearner-windows-*.zip`을 내려받아 압축을 풉니다.
+            2. [Ollama](https://ollama.com)를 설치하고 터미널에서 `ollama pull qwen2.5:7b`를 실행합니다.
+            3. `SkillLearner` 폴더 안의 `SkillLearner.exe`를 실행합니다.
+
+            Windows 10/11 필요 (화면 표시에 Microsoft Edge WebView2 사용, 대부분 기본 설치돼 있음).
+            처음 실행할 때 Windows가 "알 수 없는 게시자" 경고를 띄우면 **추가 정보 → 실행**을 누르세요.

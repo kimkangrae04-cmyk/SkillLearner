@@ -13,7 +13,11 @@ SkillLearner은 배우고 싶은 기술이 담긴 유튜브 영상 링크를 넣
 - **힌트가 있는 복습 퀴즈**: 처음 틀리면 정답 대신 **힌트**를 보여주고 다시 고를 수 있어요. 한 번 더 틀리면 정답과 해설을 알려줘요. 힌트를 보고 맞히면 절반 점수예요.
 - **완전 로컬**: 요약은 [Ollama](https://ollama.com)로 내 PC에서 돌려요. 자막이 없는 영상은 [faster-whisper](https://github.com/SYSTRAN/faster-whisper)로 직접 받아써요.
 
-## 준비
+## Windows에서 바로 쓰기
+
+[Releases](https://github.com/kimkangrae04-cmyk/SkillLearner/releases)에서 `SkillLearner-windows-*.zip`을 내려받아 압축을 풀고 `SkillLearner.exe`를 실행하세요. Ollama는 따로 설치해야 해요 (아래 2번).
+
+## 준비 (소스로 실행할 때)
 
 1. **Python 3.10 이상**
 2. **Ollama** 설치 후 모델 받기
