@@ -58,7 +58,8 @@ function decayOn() { return !!state.settings.decay_enabled; }
 async function loadAll() {
   state.settings = await call("get_settings");
   state.skills = await call("list_skills");
-  renderTrees();
+  await loadLayout();
+  renderTrees(state.newId);
   renderCounters();
   if (state.selected && state.skills.some((s) => s.id === state.selected)) {
     await selectSkill(state.selected);
@@ -76,32 +77,20 @@ function renderCounters() {
   $("#counter-review").hidden = !decayOn();
 }
 
-function renderTrees() {
-  const root = $("#trees");
-  root.querySelectorAll(".tree").forEach((el) => el.remove());
+/* ---------- 스킬 맵 ---------- */
+const mapState = { positions: {}, presets: [], manual: false };
+
+async function loadLayout() {
+  const data = await call("get_layout");
+  mapState.positions = data.positions || {};
+  mapState.presets = data.presets || [];
+}
+
+function renderTrees(focusId = null) {
   $("#empty").hidden = state.skills.length > 0;
-
-  const groups = new Map();
-  for (const skill of state.skills) {
-    if (!groups.has(skill.category)) groups.set(skill.category, []);
-    groups.get(skill.category).push(skill);
-  }
-  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
-
-  for (const [category, skills] of ordered) {
-    // 높은 등급이 트리 위쪽에 오도록
-    skills.sort((a, b) => (RARITY[b.rarity]?.tier ?? 0) - (RARITY[a.rarity]?.tier ?? 0)
-      || a.acquired_at.localeCompare(b.acquired_at));
-    const tree = document.createElement("div");
-    tree.className = "tree";
-    tree.innerHTML = `
-      <div class="tree-head">
-        <span class="tree-name" title="${esc(category)}">${esc(category)}</span>
-        <span class="tree-level">${skills.length}</span>
-      </div>
-      <div class="tree-nodes">${skills.map(nodeHtml).join("")}</div>`;
-    root.appendChild(tree);
-  }
+  SkillMap.setData(state.skills, mapState.positions, { focusId });
+  SkillMap.setSelected(state.selected);
+  $("#map-badge").hidden = Object.keys(mapState.positions).length === 0;
 }
 
 function nodeHtml(skill) {
@@ -123,9 +112,102 @@ function nodeHtml(skill) {
     </button>`;
 }
 
-$("#trees").addEventListener("click", (e) => {
+SkillMap.init($("#map"), {
+  renderNode: (skill) => nodeHtml(skill),
+  onSelect: (id) => selectSkill(id),
+  onPositionsChanged: async (positions) => {
+    mapState.positions = positions;
+    $("#map-badge").hidden = false;
+    try { await call("save_layout", positions); } catch (err) { toast(err.message, true); }
+  },
+  onViewChange: (s) => { $("#map-zoom-value").textContent = `${Math.round(s * 100)}%`; },
+});
+// 키보드로 노드를 고를 때 (Enter/Space)
+$("#map").addEventListener("click", (e) => {
   const node = e.target.closest(".node");
-  if (node) selectSkill(Number(node.dataset.id));
+  if (node && e.detail === 0) selectSkill(Number(node.dataset.id));
+});
+
+$("#map-auto").addEventListener("click", async () => {
+  try {
+    const data = await call("reset_layout");
+    mapState.positions = data.positions || {};
+    renderTrees();
+    SkillMap.fit();
+    toast("분야별 육각 패턴으로 자동 정리했어요");
+  } catch (err) { toast(err.message, true); }
+});
+
+$("#map-manual").addEventListener("click", () => {
+  mapState.manual = !mapState.manual;
+  SkillMap.setManual(mapState.manual);
+  $("#map-manual").setAttribute("aria-pressed", String(mapState.manual));
+  $("#map-manual").classList.toggle("is-on", mapState.manual);
+  $("#map-hint").hidden = !mapState.manual;
+});
+
+$("#map-zoom-in").addEventListener("click", () => SkillMap.zoomBy(1.25));
+$("#map-zoom-out").addEventListener("click", () => SkillMap.zoomBy(0.8));
+$("#map-fit").addEventListener("click", () => SkillMap.fit());
+
+/* ---------- 정렬 프리셋 (슬롯 1·2·3) ---------- */
+function renderPresets() {
+  const pop = $("#preset-pop");
+  pop.innerHTML = `
+    <div class="preset-head"><b>정렬 프리셋</b><small>지금 스킬 배치를 저장해 두고 언제든 불러와요</small></div>
+    ${mapState.presets.map((p) => `
+      <div class="preset-row ${p.empty ? "is-empty" : ""}" data-slot="${p.slot}">
+        <span class="preset-slot">${p.slot}</span>
+        <span class="preset-info">
+          <input class="preset-name" maxlength="30" value="${esc(p.empty ? `프리셋 ${p.slot}` : p.name)}" aria-label="슬롯 ${p.slot} 이름">
+          <small>${p.empty ? "비어 있음" : `${formatDate(p.saved_at)} 저장 · 스킬 ${p.count}개`}</small>
+        </span>
+        <span class="preset-actions">
+          <button class="btn" data-preset="save">${p.empty ? "저장" : "덮어쓰기"}</button>
+          <button class="btn" data-preset="load" ${p.empty ? "disabled" : ""}>불러오기</button>
+          <button class="btn btn-danger btn-icon" data-preset="delete" aria-label="슬롯 ${p.slot} 비우기" ${p.empty ? "disabled" : ""}>✕</button>
+        </span>
+      </div>`).join("")}`;
+}
+
+$("#map-presets").addEventListener("click", () => {
+  const pop = $("#preset-pop");
+  const open = pop.hidden;
+  if (open) renderPresets();
+  pop.hidden = !open;
+  $("#map-presets").setAttribute("aria-expanded", String(open));
+});
+
+$("#preset-pop").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-preset]");
+  if (!btn) return;
+  const row = btn.closest(".preset-row");
+  const slot = Number(row.dataset.slot);
+  const act = btn.dataset.preset;
+  try {
+    if (act === "save") {
+      if (!row.classList.contains("is-empty") && btn.dataset.confirm !== "1") {
+        btn.dataset.confirm = "1";
+        btn.textContent = "한 번 더";
+        setTimeout(() => { btn.dataset.confirm = ""; btn.textContent = "덮어쓰기"; }, 3000);
+        return;
+      }
+      const name = row.querySelector(".preset-name").value;
+      mapState.presets = await call("save_preset", slot, name, SkillMap.allPositions());
+      toast(`슬롯 ${slot}에 지금 배치를 저장했어요`);
+    } else if (act === "load") {
+      const data = await call("load_preset", slot);
+      mapState.positions = data.positions || {};
+      mapState.presets = data.presets || mapState.presets;
+      renderTrees();
+      SkillMap.fit();
+      toast(`슬롯 ${slot} 배치를 불러왔어요`);
+    } else if (act === "delete") {
+      mapState.presets = await call("delete_preset", slot);
+      toast(`슬롯 ${slot}을 비웠어요`);
+    }
+    renderPresets();
+  } catch (err) { toast(err.message, true); }
 });
 
 /* ---------- 상세 패널 ---------- */
@@ -135,7 +217,7 @@ function renderDetailEmpty() {
 
 async function selectSkill(id) {
   state.selected = id;
-  document.querySelectorAll(".node").forEach((n) => n.classList.toggle("is-selected", Number(n.dataset.id) === id));
+  SkillMap.setSelected(id);
   try {
     renderDetail(await call("get_skill", id));
   } catch (err) {
@@ -475,6 +557,11 @@ $("#settings-cancel").addEventListener("click", () => { $("#settings-overlay").h
 
 /* ---------- 키보드 ---------- */
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#preset-pop").hidden) {
+    $("#preset-pop").hidden = true;
+    $("#map-presets").setAttribute("aria-expanded", "false");
+    return;
+  }
   if (e.key === "Escape") {
     if (!$("#quiz-overlay").hidden) closeQuiz();
     else if (!$("#setup-overlay").hidden && !setup.working) closeSetup();
@@ -529,6 +616,35 @@ function progressHtml(label) {
   </div>`;
 }
 
+function sourceBox(kind) {
+  const st = setup.status;
+  const link = (key, label) => `<button type="button" class="src-link" data-link="${key}">${label}</button>`;
+  if (kind === "ollama") {
+    return `
+      <details class="src-box" open>
+        <summary>Ollama가 뭔지, 어디서 받는지 먼저 확인하기</summary>
+        <p>Ollama는 내 PC에서 AI 모델을 돌리는 무료 오픈소스 프로그램이에요(MIT 라이선스). SkillLearner가 만든 프로그램이 아니에요.
+          설치 전에 아래 공식 페이지를 직접 열어 확인해 보세요.</p>
+        <ul>
+          <li>${link("ollama_site", "Ollama 공식 사이트")} <code>ollama.com</code></li>
+          <li>${link("ollama_releases", "다운로드 출처: Ollama 공식 GitHub 릴리스")} <code>github.com/ollama/ollama/releases</code></li>
+          <li>${link("ollama_source", "소스 코드")} · ${link("ollama_license", "라이선스(MIT)")}</li>
+        </ul>
+        <p class="src-url">설치 버튼이 내려받는 정확한 주소<br><code>${esc(st.installer_url)}</code></p>
+        <p>직접 받고 싶다면 ${link("ollama_download", "공식 다운로드 페이지")}에서 설치한 뒤 <b>다시 확인</b>을 눌러도 돼요.</p>
+      </details>`;
+  }
+  return `
+    <details class="src-box">
+      <summary>모델 출처 확인하기</summary>
+      <p>모델은 Ollama 공식 모델 저장소에서 받아요. Qwen2.5는 Alibaba Cloud가 Apache-2.0 라이선스로 공개한 모델이에요.</p>
+      <ul>
+        <li>${link("qwen_library", "Ollama 모델 페이지: qwen2.5")} <code>ollama.com/library/qwen2.5</code></li>
+        <li>${link("qwen_license", "Qwen2.5 라이선스(Apache-2.0)")}</li>
+      </ul>
+    </details>`;
+}
+
 function renderSetup() {
   const st = setup.status;
   const body = $("#setup-body");
@@ -550,7 +666,8 @@ function renderSetup() {
         <p class="setup-text">${st.can_auto_install
           ? "아래 버튼을 누르면 Ollama 공식 설치 파일을 내려받아 설치 창을 열어 줘요. 설치 창에서 <b>Install</b>을 누르면 돼요."
           : "Ollama 홈페이지에서 설치한 뒤 <b>다시 확인</b>을 눌러 주세요."}</p>
-        <div class="setup-actions">${install}<button class="btn" data-setup="recheck">다시 확인</button></div>`;
+        <div class="setup-actions">${install}<button class="btn" data-setup="recheck">다시 확인</button></div>
+        ${sourceBox("ollama")}`;
     }
     return;
   }
@@ -568,7 +685,8 @@ function renderSetup() {
       <p class="setup-text">Ollama가 준비됐어요. 이제 요약에 쓸 <b>AI 모델</b>을 내려받아요. 처음 한 번만 받으면 돼요.</p>
       <div class="model-options">${options}</div>
       ${installed}
-      <div class="setup-actions"><button class="btn btn-accent" data-setup="pull">모델 받기</button></div>`;
+      <div class="setup-actions"><button class="btn btn-accent" data-setup="pull">모델 받기</button></div>
+      ${sourceBox("model")}`;
     return;
   }
   setSetupStep("done");
@@ -583,6 +701,8 @@ function renderSetup() {
 }
 
 $("#setup-body").addEventListener("click", async (e) => {
+  const linkKey = e.target.closest("[data-link]")?.dataset.link;
+  if (linkKey) { call("open_link", linkKey).catch((err) => toast(err.message, true)); return; }
   const act = e.target.closest("[data-setup]")?.dataset.setup;
   if (!act) return;
   const btn = e.target.closest("button");

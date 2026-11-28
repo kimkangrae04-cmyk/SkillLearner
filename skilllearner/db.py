@@ -56,6 +56,12 @@ CREATE TABLE IF NOT EXISTS reviews (
     reviewed_at TEXT NOT NULL,
     score REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS layouts (
+    slot INTEGER PRIMARY KEY,          -- 0: 지금 배치, 1~3: 프리셋
+    name TEXT NOT NULL,
+    positions TEXT NOT NULL,           -- {"스킬 id": [x, y]}
+    saved_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -215,6 +221,57 @@ class Store:
         with self._lock:
             return self._conn.execute(
                 "SELECT COUNT(*) FROM quiz_questions WHERE skill_id = ?", (skill_id,)).fetchone()[0]
+
+    # ---------- 스킬 맵 배치 ----------
+    PRESET_SLOTS = (1, 2, 3)
+
+    @staticmethod
+    def _clean_positions(positions: dict) -> dict:
+        clean = {}
+        for key, value in (positions or {}).items():
+            try:
+                x, y = float(value[0]), float(value[1])
+                clean[str(int(key))] = [round(x, 1), round(y, 1)]
+            except (TypeError, ValueError, IndexError):
+                continue
+        return clean
+
+    def get_layout(self, slot: int = 0) -> dict | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM layouts WHERE slot = ?", (int(slot),)).fetchone()
+        if row is None:
+            return None
+        return {"slot": row["slot"], "name": row["name"],
+                "positions": json.loads(row["positions"]), "saved_at": row["saved_at"]}
+
+    def set_layout(self, slot: int, positions: dict, name: str = "") -> dict:
+        slot = int(slot)
+        if slot not in (0, *self.PRESET_SLOTS):
+            raise ValueError("프리셋 슬롯은 1, 2, 3번만 있어요.")
+        clean = self._clean_positions(positions)
+        name = (str(name).strip() or (f"프리셋 {slot}" if slot else "지금 배치"))[:30]
+        now = mastery.now_utc().isoformat()
+        with self._lock, self._conn:
+            self._conn.execute(
+                "INSERT INTO layouts(slot, name, positions, saved_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(slot) DO UPDATE SET name=excluded.name, positions=excluded.positions, "
+                "saved_at=excluded.saved_at",
+                (slot, name, json.dumps(clean), now))
+        return self.get_layout(slot)
+
+    def delete_layout(self, slot: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM layouts WHERE slot = ?", (int(slot),))
+
+    def list_presets(self) -> list[dict]:
+        presets = []
+        for slot in self.PRESET_SLOTS:
+            layout = self.get_layout(slot)
+            presets.append({"slot": slot, "empty": layout is None,
+                            "name": layout["name"] if layout else "",
+                            "saved_at": layout["saved_at"] if layout else None,
+                            "count": len(layout["positions"]) if layout else 0})
+        return presets
 
     # ---------- 퀴즈 ----------
     def get_quiz(self, skill_id: int) -> list[dict]:

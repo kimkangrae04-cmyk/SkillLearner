@@ -173,6 +173,84 @@ button, input, select { font: inherit; color: inherit; }
 [data-rarity="epic"] { --rarity: var(--r-epic); }
 [data-rarity="legendary"] { --rarity: var(--r-legendary); }
 
+/* ---------- 스킬 맵 ---------- */
+.map {
+  position: relative; overflow: hidden; min-height: 0; cursor: grab; touch-action: none;
+  background-color: transparent;
+  background-image:
+    linear-gradient(rgba(56,225,220,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56,225,220,.06) 1px, transparent 1px),
+    radial-gradient(circle, rgba(133,146,160,.22) 1px, transparent 1.4px);
+  user-select: none;
+}
+.map.is-panning { cursor: grabbing; }
+.map.is-manual .map-node { cursor: move; }
+.map.is-dragging { cursor: move; }
+.map-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.map-svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.map-origin circle { fill: none; stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 2 6; opacity: .7; }
+.map-origin path { stroke: var(--line-2); stroke-width: 1; }
+.map-cluster { fill: rgba(14,17,24,.55); stroke: var(--line-2); stroke-width: 1.5; stroke-dasharray: 10 6; }
+.map-edge { stroke: var(--line-2); stroke-width: 2; }
+.map-edge.trunk { stroke: #3a475a; stroke-width: 3; }
+.map-edge.hot { stroke: var(--accent); stroke-width: 3; }
+.map-joint { fill: var(--bg); stroke: var(--line-2); stroke-width: 1.5; }
+.map-joint.hot { stroke: var(--accent); fill: var(--accent); }
+.map-labels, .map-nodes { position: absolute; left: 0; top: 0; }
+.map-cluster-label {
+  position: absolute; white-space: nowrap; transform-origin: 50% 100%;
+  /* 멀리서 볼 때도 분야 이름이 읽히도록, 축소할수록 이름표를 키운다 */
+  transform: translate(-50%, -100%) scale(max(1, calc(0.75 / var(--zoom, 1))));
+  display: flex; align-items: center; gap: 10px; padding: 6px 14px;
+  background: var(--panel); border: 1px solid var(--line-2);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  font-weight: 700; pointer-events: none;
+}
+.map-cluster-label b { font: 700 16px/1 var(--mono); color: var(--accent); }
+.map-node { position: absolute; width: 120px; transform: translate(-50%, -34px); display: flex; justify-content: center; }
+.map-node .node { width: 120px; }
+.map-node .node-name {
+  background: rgba(7,8,12,.75); padding: 1px 6px; max-width: 120px;
+}
+.map-ui { position: absolute; z-index: 3; cursor: default; }
+.map-toolbar { top: 16px; left: 16px; display: flex; gap: 8px; align-items: center; }
+.map-toolbar .btn, .map-zoom .btn { background: rgba(20,25,36,.92); }
+#map-manual.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.map-badge { font: 700 11px/1 var(--mono); color: var(--amber); padding: 6px 8px; border: 1px solid rgba(255,191,60,.4); background: rgba(255,191,60,.06); }
+.map-zoom { right: 16px; bottom: 16px; display: flex; gap: 6px; align-items: center; }
+.map-zoom-value { font: 600 12px var(--mono); color: var(--muted); min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.map-hint {
+  left: 50%; bottom: 16px; transform: translateX(-50%); margin: 0; padding: 8px 14px;
+  background: rgba(20,25,36,.95); border: 1px solid var(--accent); font-size: 13px; white-space: nowrap;
+}
+.preset-pop {
+  top: 62px; left: 16px; width: 440px; padding: 14px; background: var(--panel);
+  border: 1px solid var(--line-2); box-shadow: 0 16px 40px rgba(0,0,0,.5); display: grid; gap: 8px;
+  animation: rise .18s var(--ease);
+}
+.preset-head b { display: block; }
+.preset-head small { color: var(--muted); font-size: 12px; }
+.preset-row {
+  display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center;
+  padding: 10px; background: var(--bg-2); border: 1px solid var(--line-2);
+}
+.preset-slot {
+  width: 30px; height: 30px; display: grid; place-items: center; font: 800 14px/1 var(--mono);
+  background: var(--accent); color: #12060a;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.preset-row.is-empty .preset-slot { background: var(--line-2); color: var(--muted); }
+.preset-info { min-width: 0; }
+.preset-name {
+  width: 100%; height: 28px; padding: 0 8px; background: transparent; border: 1px solid transparent; font-weight: 700;
+}
+.preset-name:hover, .preset-name:focus { border-color: var(--line-2); outline: none; background: var(--bg); }
+.preset-info small { display: block; color: var(--muted); font-size: 11px; padding-left: 8px; }
+.preset-actions { display: flex; gap: 4px; }
+.preset-actions .btn { height: 30px; padding: 0 10px; font-size: 12px; }
+.preset-actions .btn-icon { width: 30px; padding: 0; }
+.map .empty { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 0; z-index: 2; pointer-events: none; }
+
 /* 빈 화면 */
 .empty { margin: auto; text-align: center; max-width: 460px; color: var(--muted); padding-top: 8vh; }
 .empty h2 { color: var(--text); font-size: 20px; margin: 20px 0 8px; }
@@ -367,6 +445,17 @@ button, input, select { font: inherit; color: inherit; }
 .setup-done { text-align: center; padding: 12px 0; }
 .setup-done .empty-node { border-style: solid; border-color: var(--cyan); background: rgba(56,225,220,.1); margin-bottom: 20px; }
 
+.src-box { margin-top: 18px; padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--line-2); font-size: 13px; }
+.src-box summary { cursor: pointer; font-weight: 700; color: var(--text); }
+.src-box p { color: var(--muted); margin: 10px 0 0; line-height: 1.6; }
+.src-box ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.src-box code { font: 12px var(--mono); color: var(--dim); margin-left: 4px; word-break: break-all; }
+.src-url code { color: var(--text); margin: 0; }
+.src-link {
+  background: none; border: 0; padding: 0; cursor: pointer; color: var(--cyan);
+  text-decoration: underline; text-underline-offset: 3px; font: inherit;
+}
+.src-link::after { content: " ↗"; font-size: 11px; }
 .field-actions { margin: 4px 0 8px 142px; }
 .licenses { font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
 .licenses code { font-family: var(--mono); color: var(--text); }

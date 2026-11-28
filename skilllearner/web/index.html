@@ -35,12 +35,26 @@
   </header>
 
   <main class="layout">
-    <section class="trees" id="trees" aria-label="스킬 트리">
+    <section class="map" id="map" aria-label="스킬 맵">
+      <div class="map-ui map-toolbar" role="toolbar" aria-label="스킬 맵 정리">
+        <button class="btn" id="map-auto" title="분야별 육각 패턴으로 다시 정리">자동 정리</button>
+        <button class="btn" id="map-manual" aria-pressed="false" title="노드를 끌어서 직접 배치">수동 정리</button>
+        <button class="btn" id="map-presets" aria-expanded="false">프리셋</button>
+        <span class="map-badge" id="map-badge" hidden>수동 배치</span>
+      </div>
+      <div class="map-ui map-zoom" role="group" aria-label="확대·축소">
+        <button class="btn btn-icon" id="map-zoom-in" aria-label="확대">+</button>
+        <span class="map-zoom-value" id="map-zoom-value">100%</span>
+        <button class="btn btn-icon" id="map-zoom-out" aria-label="축소">−</button>
+        <button class="btn" id="map-fit">전체 보기</button>
+      </div>
+      <p class="map-ui map-hint" id="map-hint" hidden>수동 정리 중 · 스킬을 끌어서 옮기세요. 분야의 첫 스킬을 끌면 가지 전체가 함께 움직여요.</p>
+      <div class="map-ui preset-pop" id="preset-pop" hidden></div>
       <div class="empty" id="empty" hidden>
         <div class="empty-node" aria-hidden="true"></div>
         <h2>아직 습득한 스킬이 없어요</h2>
         <p>위 입력칸에 배우고 싶은 기술이 담긴 유튜브 영상 링크를 붙여 넣고 <b>습득</b>을 눌러 보세요.<br>
-          로컬 AI가 영상을 요약해서 스킬 카드와 복습 퀴즈를 만들어 줘요.</p>
+          첫 스킬은 이 맵 한가운데에 생기고, 같은 분야의 스킬은 그 스킬에서 가지를 뻗어 자라요.</p>
       </div>
     </section>
 
@@ -197,6 +211,8 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="icons.js"></script>
+  <script src="layout.js"></script>
+  <script src="map.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -117,6 +117,14 @@ class Api:
             self._window.destroy()
         return _ok()
 
+    def open_link(self, key: str) -> dict:
+        """공식 출처 링크를 기본 브라우저로 연다. 정해진 목록의 링크만 열 수 있다."""
+        url = setup.OFFICIAL_LINKS.get(str(key))
+        if not url:
+            return _fail("열 수 없는 링크예요.")
+        webbrowser.open(url)
+        return _ok()
+
     def open_download_page(self) -> dict:
         webbrowser.open(setup.OLLAMA_DOWNLOAD_PAGE)
         return _ok()
@@ -208,6 +216,42 @@ class Api:
             notes, quiz)
         self._progress("done", "습득 완료")
         return _ok({"id": skill_id, "duplicate": False, "quiz_count": len(quiz)})
+
+    # ---------- 스킬 맵 배치 ----------
+    def get_layout(self) -> dict:
+        current = self._store.get_layout(0)
+        return _ok({"positions": current["positions"] if current else {},
+                    "presets": self._store.list_presets()})
+
+    def save_layout(self, positions: dict) -> dict:
+        """수동 정리한 지금 배치를 저장한다 (드래그가 끝날 때마다)."""
+        self._store.set_layout(0, positions or {})
+        return _ok()
+
+    def reset_layout(self) -> dict:
+        """자동 정리: 수동 좌표를 모두 지우고 기하학 배치로 되돌린다."""
+        self._store.delete_layout(0)
+        return self.get_layout()
+
+    def save_preset(self, slot: int, name: str, positions: dict) -> dict:
+        try:
+            self._store.set_layout(int(slot), positions or {}, name)
+        except (TypeError, ValueError) as exc:
+            return _fail(str(exc))
+        return _ok(self._store.list_presets())
+
+    def load_preset(self, slot: int) -> dict:
+        layout = self._store.get_layout(int(slot)) if int(slot) in self._store.PRESET_SLOTS else None
+        if layout is None:
+            return _fail("비어 있는 슬롯이에요.")
+        self._store.set_layout(0, layout["positions"])
+        return self.get_layout()
+
+    def delete_preset(self, slot: int) -> dict:
+        if int(slot) not in self._store.PRESET_SLOTS:
+            return _fail("프리셋 슬롯은 1, 2, 3번만 있어요.")
+        self._store.delete_layout(int(slot))
+        return _ok(self._store.list_presets())
 
     # ---------- 복습 퀴즈 ----------
     def get_quiz(self, skill_id: int) -> dict:

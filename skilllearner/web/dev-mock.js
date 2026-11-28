@@ -14,6 +14,26 @@
     { id: 6, icon: "dumbbell", name: "데드리프트 힙힌지", category: "운동", rarity: "rare", acquired_at: ago(9), last_reviewed_at: ago(0.5), review_count: 2, mastery: 0.95, state: "sharp", days_until_review: 8, description: "", effect: "", steps: [], tips: [], practice: "", video_id: "x", video_title: "deadlift", channel: "", transcript_source: "captions", stability: 30, history: [], quiz_count: 5 },
     { id: 7, icon: "pen", name: "첫 문장 훅", category: "글쓰기", rarity: "common", acquired_at: ago(0), last_reviewed_at: ago(0), review_count: 0, mastery: 1, state: "sharp", days_until_review: 0.7, description: "", effect: "", steps: [], tips: [], practice: "", video_id: "x", video_title: "hook", channel: "", transcript_source: "captions", stability: 2, history: [], quiz_count: 5 },
   ];
+  // 맵 미리보기용 스킬 더 만들기
+  const extra = [
+    ["요리", ["칼 갈기", "육수 내기", "소스 유화", "반죽 치대기", "튀김 온도"], ["blade", "pot", "flame", "cup", "flame"]],
+    ["프로그래밍", ["테스트 주도 개발", "리팩터링", "SQL 조인"], ["code", "gear", "chart"]],
+    ["라이프스타일", ["10분 청소 루틴", "옷장 정리", "5km 러닝", "수면 위생", "호흡 명상"], ["broom", "boxes", "run", "moon", "lotus"]],
+    ["음악", ["기타 코드 전환"], ["note"]],
+  ];
+  const rar = ["common", "rare", "epic", "legendary"];
+  let nid = 100, dayAgo = 30;
+  for (const [cat, names, icons] of extra) names.forEach((name, i) => skills.push({
+    id: nid++, name, icon: icons[i], category: cat, rarity: rar[(nid + i) % 4], acquired_at: ago(dayAgo -= 1.3),
+    last_reviewed_at: ago(1), review_count: 1, mastery: [0.95, 0.78, 0.55][nid % 3], state: ["sharp", "fading", "rusty"][nid % 3],
+    days_until_review: 2, description: "", effect: "", steps: [], tips: [], practice: "", video_id: "x", video_title: name,
+    channel: "", transcript_source: "captions", stability: 3, history: [], quiz_count: 5 }));
+  let layoutPositions = {};
+  const presets = { 1: null, 2: null, 3: null };
+  const presetList = () => [1, 2, 3].map((slot) => presets[slot]
+    ? { slot, empty: false, name: presets[slot].name, saved_at: presets[slot].saved_at, count: Object.keys(presets[slot].positions).length }
+    : { slot, empty: true, name: "", saved_at: null, count: 0 });
+
   const quiz = [
     { id: 1, question: "재료를 잡는 손 모양으로 가장 안전한 것은?", choices: ["손가락을 쭉 편다", "손끝을 안으로 말아 고양이 손을 만든다", "엄지로 재료를 누른다", "손바닥 전체로 덮는다"], answer: 1, hint: "칼날에 가장 먼저 닿는 부위가 무엇일지 떠올려 보세요.", explanation: "손끝을 말면 마디가 칼 옆면 가이드가 되어 손끝이 칼날에 닿지 않아요." },
     { id: 2, question: "칼질할 때 칼의 움직임으로 맞는 것은?", choices: ["위에서 아래로 내리찍는다", "칼끝을 도마에 붙이고 앞으로 밀며 썬다", "톱질하듯 앞뒤로 빠르게", "칼을 비스듬히 눕힌다"], answer: 1, hint: "칼끝이 어디에 붙어 있다고 했나요?", explanation: "밀어 썰면 힘이 적게 들고 단면이 깔끔해요." },
@@ -23,6 +43,7 @@
   const setupState = () => ({ platform: "win32", windows_supported: true, installed: mockSetup.installed || mockSetup.running,
     running: mockSetup.running, models: [], model: "qwen2.5:7b", model_ready: mockSetup.running && mockSetup.model,
     can_auto_install: true, download_page: "https://ollama.com/download",
+    installer_url: "https://github.com/ollama/ollama/releases/latest/download/OllamaSetup.exe", links: {},
     recommended: [{ name: "qwen2.5:7b", size: "약 4.7GB", need: "그래픽카드 메모리 8GB 이상 권장", license: "Apache-2.0", default: true },
                   { name: "qwen2.5:14b", size: "약 9GB", need: "그래픽카드 메모리 12GB 이상 권장 (더 정확함)", license: "Apache-2.0", default: false }] });
   const ok = (data) => Promise.resolve({ ok: true, data });
@@ -63,6 +84,13 @@
     setup_cancel: () => ok(),
     open_download_page: () => ok(),
     open_uninstaller: () => ok(),
+    open_link: () => ok(),
+    get_layout: () => ok({ positions: layoutPositions, presets: presetList() }),
+    save_layout: (p) => { layoutPositions = p; return ok(); },
+    reset_layout: () => { layoutPositions = {}; return ok({ positions: {}, presets: presetList() }); },
+    save_preset: (slot, name, positions) => { presets[slot] = { name, positions, saved_at: new Date().toISOString() }; return ok(presetList()); },
+    load_preset: (slot) => { layoutPositions = { ...presets[slot].positions }; return ok({ positions: layoutPositions, presets: presetList() }); },
+    delete_preset: (slot) => { presets[slot] = null; return ok(presetList()); },
   };
   window.pywebview = { api };
   window.dispatchEvent(new Event("pywebviewready"));

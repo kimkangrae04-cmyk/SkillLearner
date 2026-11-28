@@ -23,6 +23,17 @@ from typing import Callable
 OLLAMA_INSTALLER_URL = "https://github.com/ollama/ollama/releases/latest/download/OllamaSetup.exe"
 OLLAMA_DOWNLOAD_PAGE = "https://ollama.com/download"
 
+# 사용자가 직접 확인할 수 있게 보여주는 공식 출처 (화면에서는 이 키로만 열 수 있다)
+OFFICIAL_LINKS = {
+    "ollama_site": "https://ollama.com",
+    "ollama_download": OLLAMA_DOWNLOAD_PAGE,
+    "ollama_releases": "https://github.com/ollama/ollama/releases/latest",
+    "ollama_source": "https://github.com/ollama/ollama",
+    "ollama_license": "https://github.com/ollama/ollama/blob/main/LICENSE",
+    "qwen_library": "https://ollama.com/library/qwen2.5",
+    "qwen_license": "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/main/LICENSE",
+}
+
 # 마법사에서 고를 수 있는 모델. 모두 Apache 2.0 라이선스.
 RECOMMENDED_MODELS = [
     {"name": "qwen2.5:7b", "size": "약 4.7GB", "need": "그래픽카드 메모리 8GB 이상 권장",
@@ -97,6 +108,8 @@ def status(base_url: str, model: str) -> dict:
         "model_ready": running and model_present(model, models or []),
         "can_auto_install": is_windows(),
         "download_page": OLLAMA_DOWNLOAD_PAGE,
+        "installer_url": OLLAMA_INSTALLER_URL,
+        "links": OFFICIAL_LINKS,
         "recommended": RECOMMENDED_MODELS,
     }
 

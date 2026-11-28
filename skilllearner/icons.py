@@ -48,10 +48,21 @@ MOTIFS: dict[str, str] = {
     "scissors": "재단, 편집, 미용, 공예",
     "rocket": "창업, 출시, 빠른 성장",
     "star": "그 밖의 모든 것",
+    # v0.2.2 라이프스타일
+    "broom": "청소, 집안일, 위생",
+    "boxes": "정리정돈, 수납, 미니멀리즘, 이사",
+    "run": "러닝, 달리기, 마라톤, 조깅",
+    "moon": "수면, 숙면, 잠, 휴식",
+    "lotus": "명상, 마음챙김, 요가, 스트레스 관리",
 }
 
 # AI가 아이콘을 정하지 못했을 때 이름·분야로 추측
 KEYWORDS: list[tuple[tuple[str, ...], str]] = [
+    (("청소", "빨래", "설거지", "집안일", "clean", "laundry"), "broom"),
+    (("정리", "수납", "미니멀", "이사", "organiz", "declutter", "tidy"), "boxes"),
+    (("러닝", "달리기", "마라톤", "조깅", "running", "marathon", "jog"), "run"),
+    (("수면", "숙면", "잠 ", "불면", "sleep", "insomnia"), "moon"),
+    (("명상", "마음챙김", "요가", "호흡", "meditat", "mindful", "yoga"), "lotus"),
     (("칼", "썰", "손질", "knife", "cut"), "blade"),
     (("검술", "무술", "격투", "sword", "martial"), "sword"),
     (("불맛", "화력", "굽", "볶", "웍", "fire", "grill"), "flame"),
