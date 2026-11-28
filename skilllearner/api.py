@@ -1,0 +1,163 @@
+"""화면(JavaScript)에서 호출하는 API. pywebview가 window.pywebview.api로 노출한다."""
+
+from __future__ import annotations
+
+import json
+import threading
+import traceback
+import webbrowser
+from typing import Any
+
+from . import forge
+from .db import Store
+from .llm import LLMError, OllamaClient
+from .transcript import TranscriptError, get_video_text, parse_video_id
+
+
+def _ok(data: Any = None) -> dict:
+    return {"ok": True, "data": data}
+
+
+def _fail(message: str) -> dict:
+    return {"ok": False, "error": message}
+
+
+class Api:
+    def __init__(self, store: Store):
+        self._store = store
+        self._window = None
+        self._busy = threading.Lock()
+
+    def attach_window(self, window) -> None:
+        self._window = window
+
+    # pywebview는 밑줄로 시작하는 속성을 JS에 노출하지 않는다
+    def _client(self) -> OllamaClient:
+        s = self._store.get_settings()
+        return OllamaClient(s["ollama_url"], s["ollama_model"])
+
+    def _progress(self, step: str, detail: str = "") -> None:
+        if self._window is not None:
+            payload = json.dumps({"step": step, "detail": detail}, ensure_ascii=False)
+            self._window.evaluate_js(f"window.onForgeProgress && window.onForgeProgress({payload})")
+
+    # ---------- 상태 ----------
+    def get_settings(self) -> dict:
+        return _ok(self._store.get_settings())
+
+    def save_settings(self, values: dict) -> dict:
+        try:
+            return _ok(self._store.save_settings(values or {}))
+        except (TypeError, ValueError) as exc:
+            return _fail(f"설정 값이 올바르지 않아요: {exc}")
+
+    def check_ai(self) -> dict:
+        """Ollama 연결 상태와 설치된 모델 목록."""
+        client = self._client()
+        try:
+            models = client.list_models()
+        except LLMError as exc:
+            return _fail(str(exc))
+        return _ok({"models": models, "model_installed": client.model in models})
+
+    def list_skills(self) -> dict:
+        decay = self._store.get_settings()["decay_enabled"]
+        return _ok(self._store.list_skills(decay))
+
+    def get_skill(self, skill_id: int) -> dict:
+        decay = self._store.get_settings()["decay_enabled"]
+        skill = self._store.get_skill(int(skill_id), decay)
+        return _ok(skill) if skill else _fail("스킬을 찾지 못했어요.")
+
+    def delete_skill(self, skill_id: int) -> dict:
+        self._store.delete_skill(int(skill_id))
+        return _ok()
+
+    def open_video(self, video_id: str) -> dict:
+        webbrowser.open(f"https://www.youtube.com/watch?v={video_id}")
+        return _ok()
+
+    # ---------- 스킬 습득 ----------
+    def acquire(self, url: str) -> dict:
+        if not self._busy.acquire(blocking=False):
+            return _fail("이미 다른 스킬을 습득하는 중이에요. 끝난 뒤 다시 시도해 주세요.")
+        try:
+            return self._acquire(url)
+        except (TranscriptError, LLMError) as exc:
+            return _fail(str(exc))
+        except Exception as exc:  # 예상 못 한 오류도 화면에 이유를 보여준다
+            traceback.print_exc()
+            return _fail(f"예상하지 못한 오류가 났어요: {type(exc).__name__}: {exc}")
+        finally:
+            self._busy.release()
+
+    def _acquire(self, url: str) -> dict:
+        settings = self._store.get_settings()
+        lang = settings["output_language"]
+        video_id = parse_video_id(url)
+        existing = self._store.find_by_video(video_id)
+        if existing:
+            return _ok({"id": existing, "duplicate": True})
+
+        client = self._client()
+        client.list_models()  # 자막을 받기 전에 AI 연결부터 확인
+
+        self._progress("transcript", "영상 자막 가져오는 중")
+        video = get_video_text(
+            url, languages=[lang, "ko", "en"], whisper_model=settings["whisper_model"],
+            use_whisper=settings["use_whisper"],
+            on_progress=lambda d: self._progress("transcript", d))
+
+        self._progress("notes", "핵심 내용 정리하는 중")
+        notes = forge.make_notes(client, video.text, lang,
+                                 on_progress=lambda d: self._progress("notes", d))
+
+        self._progress("skill", "스킬 카드 만드는 중")
+        skill = forge.forge_skill(client, notes, video.title, lang)
+
+        self._progress("quiz", "복습 퀴즈 만드는 중")
+        try:
+            quiz = forge.forge_quiz(client, notes, skill, lang, settings["quiz_count"])
+        except LLMError:
+            quiz = []  # 퀴즈가 실패해도 스킬은 저장하고, 나중에 다시 만들 수 있다
+
+        skill_id = self._store.add_skill(
+            skill,
+            {"video_id": video.video_id, "title": video.title,
+             "channel": video.channel, "source": video.source},
+            notes, quiz)
+        self._progress("done", "습득 완료")
+        return _ok({"id": skill_id, "duplicate": False, "quiz_count": len(quiz)})
+
+    # ---------- 복습 퀴즈 ----------
+    def get_quiz(self, skill_id: int) -> dict:
+        return _ok(self._store.get_quiz(int(skill_id)))
+
+    def check_answer(self, question_id: int, choice: int, attempt: int) -> dict:
+        try:
+            return _ok(self._store.check_answer(int(question_id), int(choice), int(attempt)))
+        except ValueError as exc:
+            return _fail(str(exc))
+
+    def finish_quiz(self, skill_id: int, score: float) -> dict:
+        try:
+            self._store.record_review(int(skill_id), float(score))
+        except ValueError as exc:
+            return _fail(str(exc))
+        return self.get_skill(skill_id)
+
+    def regenerate_quiz(self, skill_id: int) -> dict:
+        skill_id = int(skill_id)
+        settings = self._store.get_settings()
+        skill = self._store.get_skill(skill_id, settings["decay_enabled"])
+        if not skill:
+            return _fail("스킬을 찾지 못했어요.")
+        try:
+            quiz = forge.forge_quiz(self._client(), self._store.get_notes(skill_id), skill,
+                                    settings["output_language"], settings["quiz_count"])
+        except LLMError as exc:
+            return _fail(str(exc))
+        if not quiz:
+            return _fail("쓸 만한 문제를 만들지 못했어요. 다시 시도하거나 더 큰 모델을 써 보세요.")
+        self._store.replace_quiz(skill_id, quiz)
+        return _ok({"quiz_count": len(quiz)})

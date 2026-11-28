@@ -1,0 +1,31 @@
+[project]
+name = "skilllearner"
+version = "0.1.0"
+description = "유튜브 영상을 게임 스킬처럼 습득하고, 망각 곡선으로 복습하는 데스크톱 앱"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pywebview>=5.0",
+    "youtube-transcript-api>=1.0",
+    "yt-dlp>=2024.1.1",
+]
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.0"]
+dev = ["pytest>=8", "pyinstaller>=6.0"]
+
+[project.scripts]
+skilllearner = "skilllearner.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["skilllearner"]
+
+[tool.setuptools.package-data]
+skilllearner = ["web/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,5 @@
+pywebview>=5.0
+youtube-transcript-api>=1.0
+yt-dlp>=2024.1.1
+# 자막 없는 영상을 받아쓰려면 (선택):
+faster-whisper>=1.0
