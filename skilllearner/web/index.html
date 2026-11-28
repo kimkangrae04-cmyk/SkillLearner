@@ -161,6 +161,15 @@
         </ul>
       </fieldset>
 
+      <fieldset>
+        <legend>삭제</legend>
+        <div class="switch-row" style="cursor:default">
+          <span><b>SkillLearner 삭제</b>
+            <small>삭제 마법사에서 AI 모델, Ollama, Whisper 모델, 스킬 기록을 함께 지울지 고를 수 있어요.</small></span>
+          <button type="button" class="btn btn-danger" id="open-uninstall">삭제 마법사</button>
+        </div>
+      </fieldset>
+
       <div class="settings-actions">
         <button type="button" class="btn" id="settings-cancel">취소</button>
         <button type="submit" class="btn btn-accent">저장</button>
@@ -187,6 +196,7 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
+  <script src="icons.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

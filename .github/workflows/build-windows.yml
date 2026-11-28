@@ -43,14 +43,27 @@ jobs:
           $pre = if ($v -match '(alpha|beta|rc)') { "true" } else { "false" }
           "prerelease=$pre" >> $env:GITHUB_OUTPUT
 
-      - name: 압축
+      - name: 압축 (휴대용)
         shell: pwsh
         run: Compress-Archive -Path dist/SkillLearner -DestinationPath "SkillLearner-windows-v${{ steps.ver.outputs.version }}.zip"
+
+      - name: 설치 파일 만들기 (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=${{ steps.ver.outputs.version }}" installer\SkillLearner.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "dist\SkillLearner-Setup-v${{ steps.ver.outputs.version }}.exe" .
 
       - uses: actions/upload-artifact@v4
         with:
           name: SkillLearner-windows
-          path: SkillLearner-windows-*.zip
+          path: |
+            SkillLearner-windows-*.zip
+            SkillLearner-Setup-*.exe
 
       - name: Releases에 올리기
         uses: softprops/action-gh-release@v2
@@ -60,13 +73,20 @@ jobs:
           target_commitish: ${{ github.sha }}
           overwrite_files: true
           prerelease: ${{ steps.ver.outputs.prerelease }}
-          files: SkillLearner-windows-*.zip
+          files: |
+            SkillLearner-Setup-*.exe
+            SkillLearner-windows-*.zip
           body: |
             ## Windows용 SkillLearner
 
-            1. 아래 `SkillLearner-windows-*.zip`을 내려받아 압축을 풉니다.
-            2. `SkillLearner` 폴더 안의 `SkillLearner.exe`를 실행합니다.
-            3. 처음 실행하면 설정 마법사가 Ollama 설치와 AI 모델 받기를 안내합니다. 버튼만 누르면 됩니다.
+            **설치판 (추천):** `SkillLearner-Setup-*.exe`를 실행해 설치합니다.
+            삭제할 때는 Windows 설정 → 앱 → SkillLearner → 제거를 누르면 **삭제 마법사**가 열려,
+            AI 모델·Ollama·Whisper 모델·스킬 기록을 함께 지울지 용량을 보며 고를 수 있습니다.
+
+            **휴대용:** `SkillLearner-windows-*.zip`을 풀고 `SkillLearner.exe`를 실행합니다.
+            삭제 마법사는 앱 설정 화면에서 열 수 있고, 앱 폴더는 직접 지우면 됩니다.
+
+            처음 실행하면 설정 마법사가 Ollama 설치와 AI 모델 받기를 안내합니다. 버튼만 누르면 됩니다.
 
             Python은 실행 파일에 포함돼 있어 따로 설치할 필요가 없습니다.
             사용한 오픈소스 라이선스는 앱 폴더의 `THIRD_PARTY_LICENSES.md`와 `licenses/` 폴더에 있습니다.

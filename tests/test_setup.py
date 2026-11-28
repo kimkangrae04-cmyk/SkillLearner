@@ -56,6 +56,7 @@ def server():
     FakeOllama.models = []
     FakeOllama.pull_error = False
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    httpd.handle_error = lambda *a: None  # 클라이언트가 먼저 끊는 취소 테스트의 잡음 숨김
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()

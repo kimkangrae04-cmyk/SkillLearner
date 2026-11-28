@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 
 from . import mastery
+from .icons import resolve_icon
 
 DEFAULT_SETTINGS = {
     "decay_enabled": True,          # 망각 곡선 켜기/끄기
@@ -68,7 +69,18 @@ class Store:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         self._conn.executescript(SCHEMA)
+        self._migrate()
         self._lock = threading.Lock()  # pywebview는 API 호출을 여러 스레드에서 실행한다
+
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(skills)")}
+        if "icon" not in cols:  # v0.2.1: 스킬 아이콘
+            self._conn.execute("ALTER TABLE skills ADD COLUMN icon TEXT NOT NULL DEFAULT ''")
+            self._conn.commit()
 
     # ---------- 설정 ----------
     def get_settings(self) -> dict:
@@ -107,13 +119,14 @@ class Store:
             cur = self._conn.execute(
                 """INSERT INTO skills(name, category, rarity, description, effect, steps, tips,
                    practice, video_id, video_title, channel, transcript_source, notes,
-                   acquired_at, last_reviewed_at, stability)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                   acquired_at, last_reviewed_at, stability, icon)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (skill["name"], skill["category"], skill["rarity"], skill["description"],
                  skill["effect"], json.dumps(skill["steps"], ensure_ascii=False),
                  json.dumps(skill["tips"], ensure_ascii=False), skill["practice"],
                  video["video_id"], video["title"], video.get("channel", ""),
-                 video["source"], notes, now, now, mastery.INITIAL_STABILITY),
+                 video["source"], notes, now, now, mastery.INITIAL_STABILITY,
+                 resolve_icon(skill.get("icon"), skill["name"], skill["category"])),
             )
             skill_id = cur.lastrowid
             self._insert_quiz(skill_id, quiz)
@@ -165,6 +178,7 @@ class Store:
             "name": row["name"],
             "category": row["category"],
             "rarity": row["rarity"],
+            "icon": resolve_icon(row["icon"], row["name"], row["category"]),
             "description": row["description"],
             "acquired_at": row["acquired_at"],
             "last_reviewed_at": row["last_reviewed_at"],

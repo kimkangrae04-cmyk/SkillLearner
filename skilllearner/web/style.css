@@ -130,28 +130,28 @@ button, input, select { font: inherit; color: inherit; }
 .node[data-state="rusty"] { --tone: var(--rust); }
 
 .node-frame {
-  position: relative; width: 68px; height: 68px; display: grid; place-items: center;
-  background: var(--line-2);
-  clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)),
-                     calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  position: relative; width: 68px; height: 68px; display: block;
   transition: transform .2s var(--ease);
 }
-.node-inner {
-  position: absolute; inset: 2px; background: var(--panel);
-  clip-path: inherit; overflow: hidden;
-}
-.node-fill {                     /* 숙련도: 아래에서 위로 차오름 */
-  position: absolute; inset: 0; background: linear-gradient(180deg, transparent, var(--tone));
-  opacity: .28; transform-origin: bottom; transform: scaleY(var(--m, 1));
-  transition: transform .4s var(--ease);
-}
-.node-glyph {
-  position: relative; font: 800 24px/1 var(--font); color: var(--tone);
-  text-shadow: 0 0 14px color-mix(in srgb, var(--tone) 55%, transparent);
-}
 .node:hover .node-frame { transform: translateY(-2px); }
-.node.is-selected .node-frame { background: var(--accent); }
-.node.is-selected .node-inner { background: #1a0f12; }
+
+/* ---------- HUD Sigil 아이콘 ---------- */
+.sigil { display: block; overflow: visible; --tone: inherit; }
+.sig-bg { fill: var(--panel); }
+.sig-fill { fill: var(--tone); opacity: .16; }
+.sig-const { fill: none; stroke: var(--tone); stroke-width: .6; opacity: .35; }
+.sig-star { fill: var(--tone); opacity: .55; }
+.sig-ticks line { stroke: var(--rarity); stroke-width: 1; opacity: .55; }
+.sig-frame { fill: none; stroke: var(--rarity); stroke-width: 2; stroke-linejoin: miter; }
+.sig-inner { fill: none; stroke: var(--rarity); stroke-width: .8; opacity: .55; }
+.sig-crown { fill: none; stroke: var(--rarity); stroke-width: 1.6; stroke-linecap: square; }
+.sig-motif, .sig-glitch {
+  fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.sig-motif { stroke: var(--tone); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--tone) 60%, transparent)); }
+.sig-glitch { stroke: var(--accent); }
+.node.is-selected .sig-frame { stroke: var(--accent); stroke-width: 3; }
+.node.is-selected .sig-bg { fill: #1a0f12; }
 
 .node-pips { display: flex; gap: 3px; }
 .node-pips i { width: 10px; height: 3px; background: var(--line-2); }
@@ -191,7 +191,12 @@ button, input, select { font: inherit; color: inherit; }
 
 .d-tier { display: flex; align-items: center; gap: 10px; font: 700 11px/1 var(--mono); letter-spacing: .14em; color: var(--rarity); }
 .d-tier::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--rarity), transparent); opacity: .5; }
-.d-name { font-size: 26px; font-weight: 800; line-height: 1.25; margin: 10px 0 4px; }
+.d-head { display: flex; gap: 16px; align-items: center; --tone: var(--cyan); }
+.d-head[data-state="fading"] { --tone: var(--amber); }
+.d-head[data-state="rusty"] { --tone: var(--rust); }
+.d-head > div:last-child { flex: 1; min-width: 0; }
+.d-sigil { flex: 0 0 auto; }
+.d-name { font-size: 24px; font-weight: 800; line-height: 1.25; margin: 8px 0 4px; }
 .d-cat { color: var(--muted); font-size: 13px; }
 
 .d-effect {
@@ -368,6 +373,39 @@ button, input, select { font: inherit; color: inherit; }
 .license-list { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 4px; font-size: 13px; }
 .license-list span { font: 600 11px var(--mono); color: var(--cyan); margin-left: 6px; }
 .license-list small { color: var(--dim); margin-left: 6px; }
+
+/* ---------- 삭제 마법사 ---------- */
+body.uninstall-page { display: block; overflow-y: auto; }
+.un-wrap { max-width: 600px; margin: 0 auto; padding: 28px 28px 24px; }
+.un-title { font-size: 24px; font-weight: 800; margin: 0 0 8px; }
+.un-lead { color: var(--muted); margin: 0 0 18px; }
+.un-loading { color: var(--dim); }
+.un-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.un-item label {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center;
+  padding: 12px 14px; background: var(--bg-2); border: 1px solid var(--line-2); cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+.un-item label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.un-item.locked label { cursor: default; opacity: .85; }
+.un-item input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.un-text b { display: block; font-size: 14px; }
+.un-text small { display: block; color: var(--muted); font-size: 12px; line-height: 1.45; margin-top: 2px; }
+.un-size { font: 700 14px var(--mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.un-warn { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+.un-warn b { color: var(--rust); }
+.un-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line);
+}
+.un-total { color: var(--muted); font-size: 13px; }
+.un-total b { font: 700 18px var(--mono); color: var(--text); margin-left: 6px; }
+.un-buttons { display: flex; gap: 8px; }
+.un-state { width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid var(--dim); margin: 0 3px; }
+.un-state[data-state="running"] { border-color: var(--accent); background: var(--accent); animation: blink 1s steps(2) infinite; }
+.un-state[data-state="done"] { border-color: var(--cyan); background: var(--cyan); }
+.un-state[data-state="error"] { border-color: var(--rust); }
+.un-state[data-state="wait"] { border-color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }

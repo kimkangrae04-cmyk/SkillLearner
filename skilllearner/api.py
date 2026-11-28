@@ -93,6 +93,30 @@ class Api:
         self._setup_cancel.set()
         return _ok()
 
+    def open_uninstaller(self) -> dict:
+        """설치판이면 Windows 제거 프로그램을, 휴대용이면 삭제 마법사만 띄우고 앱을 닫는다."""
+        import subprocess
+        import sys
+
+        from . import uninstall
+
+        folder = uninstall.app_dir()
+        uninstallers = sorted(folder.glob("unins*.exe")) if folder else []
+        if uninstallers:
+            cmd = [str(uninstallers[0])]
+        elif getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--uninstall"]
+        else:
+            cmd = [sys.executable, "-m", "skilllearner", "--uninstall"]
+        try:
+            subprocess.Popen(cmd, close_fds=True)
+        except OSError as exc:
+            return _fail(f"삭제 마법사를 열지 못했어요: {exc}")
+        self._store.close()
+        if self._window is not None:
+            self._window.destroy()
+        return _ok()
+
     def open_download_page(self) -> dict:
         webbrowser.open(setup.OLLAMA_DOWNLOAD_PAGE)
         return _ok()

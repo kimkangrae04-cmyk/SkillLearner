@@ -117,8 +117,7 @@ function nodeHtml(skill) {
             data-rarity="${esc(skill.rarity)}" style="--m:${mastery}"
             aria-label="${esc(skill.name)}, ${RARITY[skill.rarity]?.name ?? ""} 등급${decayOn() ? `, 숙련도 ${Math.round(mastery * 100)}%` : ""}">
       ${flag}
-      <span class="node-frame"><span class="node-inner"><span class="node-fill"></span></span>
-        <span class="node-glyph">${esc(glyph(skill.name))}</span></span>
+      <span class="node-frame">${skillSigil(skill, { mastery })}</span>
       <span class="node-pips" aria-hidden="true">${pips}</span>
       <span class="node-name">${esc(skill.name)}</span>
     </button>`;
@@ -164,10 +163,13 @@ function renderDetail(s) {
     ? `<${tag} class="${cls}">${items.map((t) => `<li>${esc(t)}</li>`).join("")}</${tag}>` : "<p>—</p>";
 
   $("#detail").innerHTML = `
-    <div data-rarity="${esc(s.rarity)}">
-      <div class="d-tier">${r.label} · TIER ${r.tier}</div>
-      <h2 class="d-name">${esc(s.name)}</h2>
-      <div class="d-cat">${esc(s.category)}</div>
+    <div class="d-head" data-rarity="${esc(s.rarity)}" data-state="${s.state}">
+      <div class="d-sigil">${skillSigil(s, { mastery: decayOn() ? s.mastery : 1, size: 92 })}</div>
+      <div>
+        <div class="d-tier">${r.label} · TIER ${r.tier}</div>
+        <h2 class="d-name">${esc(s.name)}</h2>
+        <div class="d-cat">${esc(s.category)}</div>
+      </div>
     </div>
     ${s.effect ? `<div class="d-effect"><small>스킬 효과</small>${esc(s.effect)}</div>` : ""}
     ${mastery}
@@ -665,6 +667,16 @@ window.onSetupProgress = (p) => {
 
 $("#setup-later").addEventListener("click", closeSetup);
 $("#open-setup").addEventListener("click", openSetup);
+$("#open-uninstall").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  if (btn.dataset.confirm !== "1") {
+    btn.dataset.confirm = "1";
+    btn.textContent = "앱을 닫고 열기";
+    setTimeout(() => { btn.dataset.confirm = ""; btn.textContent = "삭제 마법사"; }, 3500);
+    return;
+  }
+  try { await call("open_uninstaller"); } catch (err) { toast(err.message, true); }
+});
 
 /* ---------- 시작 ---------- */
 function waitForApi() {

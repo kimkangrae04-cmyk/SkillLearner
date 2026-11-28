@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
+from .icons import MOTIFS, resolve_icon
 from .llm import LLMError, OllamaClient
 
 RARITIES = ["common", "rare", "epic", "legendary"]
@@ -19,13 +20,14 @@ SKILL_SCHEMA = {
         "name": {"type": "string"},
         "category": {"type": "string"},
         "rarity": {"type": "string", "enum": RARITIES},
+        "icon": {"type": "string", "enum": list(MOTIFS)},
         "description": {"type": "string"},
         "effect": {"type": "string"},
         "steps": {"type": "array", "items": {"type": "string"}},
         "tips": {"type": "array", "items": {"type": "string"}},
         "practice": {"type": "string"},
     },
-    "required": ["name", "category", "rarity", "description", "effect", "steps", "tips", "practice"],
+    "required": ["name", "category", "rarity", "icon", "description", "effect", "steps", "tips", "practice"],
 }
 
 QUIZ_SCHEMA = {
@@ -107,6 +109,8 @@ def forge_skill(client: OllamaClient, notes: str, title: str, language: str) -> 
             "- name: 영상이 가르치는 기술을 나타내는 짧고 멋진 스킬 이름 (예: '정밀 칼질', '첫 문장 훅')\n"
             "- category: 분야 한두 단어 (요리, 프로그래밍, 운동, 디자인 등)\n"
             "- rarity: 익히기 어려운 정도. 입문=common, 기초 이상=rare, 숙련 필요=epic, 전문가 수준=legendary\n"
+            "- icon: 스킬을 가장 잘 나타내는 아이콘 하나. 다음 중에서 고른다:\n"
+            + "".join(f"    {k}: {v}\n" for k, v in MOTIFS.items()) +
             "- description: 이 스킬이 무엇인지 한 문장\n"
             "- effect: 게임 스킬 효과처럼, 익히면 무엇을 할 수 있게 되는지 한 문장\n"
             "- steps: 실제로 따라 할 수 있는 핵심 단계 3~7개\n"
@@ -132,9 +136,12 @@ def normalize_skill(data: dict, fallback_name: str) -> dict:
         return [str(v).strip(" -•\t") for v in value if str(v).strip(" -•\t")]
 
     rarity = text("rarity", "rare").lower()
+    name = text("name") or fallback_name[:40]
+    category = text("category") or "기타"
     return {
-        "name": text("name") or fallback_name[:40],
-        "category": text("category") or "기타",
+        "name": name,
+        "category": category,
+        "icon": resolve_icon(text("icon"), name, category),
         "rarity": rarity if rarity in RARITIES else "rare",
         "description": text("description"),
         "effect": text("effect"),

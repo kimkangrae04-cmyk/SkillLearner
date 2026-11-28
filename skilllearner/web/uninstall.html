@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkillLearner 삭제</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="uninstall-page">
+  <main class="un-wrap">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">SKILLLEARNER</span>
+    </div>
+    <p class="eyebrow" style="margin-top:22px">삭제 마법사</p>
+    <h1 class="un-title">무엇을 함께 지울까요?</h1>
+    <p class="un-lead" id="un-lead">SkillLearner와 함께 지울 항목을 골라 주세요. 체크하지 않은 항목은 그대로 남아요.</p>
+
+    <div id="un-body"><p class="un-loading">용량을 계산하는 중…</p></div>
+
+    <div class="un-foot" id="un-foot" hidden>
+      <div class="un-total">선택한 항목 <b id="un-total">0 B</b></div>
+      <div class="un-buttons">
+        <button class="btn" id="un-cancel">삭제 취소</button>
+        <button class="btn btn-accent" id="un-run">삭제</button>
+      </div>
+    </div>
+  </main>
+  <script src="uninstall.js"></script>
+</body>
+</html>
