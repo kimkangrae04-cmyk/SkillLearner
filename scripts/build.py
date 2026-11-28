@@ -30,4 +30,4 @@ for package in ("faster_whisper", "ctranslate2"):
 args.append(str(ROOT / "run.py"))
 
 subprocess.run(args, check=True, cwd=ROOT)
-print("\n완료: dist/SkillLearner/")
+print("\nDone: dist/SkillLearner/")
