@@ -650,6 +650,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (e.key === "Escape") {
+    if (!$("#wipe-overlay").hidden) { closeWipe(); return; }
     if (!$("#quiz-overlay").hidden) closeQuiz();
     else if (!$("#setup-overlay").hidden && !setup.working) closeSetup();
     else if (!$("#settings-overlay").hidden) $("#settings-overlay").hidden = true;
@@ -881,6 +882,85 @@ window.onSetupProgress = (p) => {
 
 $("#setup-later").addEventListener("click", closeSetup);
 $("#open-setup").addEventListener("click", openSetup);
+/* ---------- 내 데이터 완전히 삭제 ---------- */
+function humanSize(bytes) {
+  if (!bytes) return "0 B";
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.min(u.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / 1024 ** i).toFixed(i >= 3 ? 2 : i === 0 ? 0 : 1)} ${u[i]}`;
+}
+
+async function openWipe() {
+  $("#settings-overlay").hidden = true;
+  $("#wipe-overlay").hidden = false;
+  $("#wipe-body").innerHTML = `<p class="un-loading">확인하는 중…</p>`;
+  let d;
+  try { d = await call("data_summary"); } catch (err) { toast(err.message, true); $("#wipe-overlay").hidden = true; return; }
+  const c = d.counts;
+  $("#wipe-body").innerHTML = `
+    <p class="setup-text">SkillLearner에는 서버 계정이 없어요. 아래 기록은 모두 이 PC에만 저장돼 있고, 지우면 <b>복구할 수 없어요</b>.
+      지운 자리는 덮어써서 파일에서도 되살릴 수 없게 해요.</p>
+    <ul class="wipe-list">
+      <li><span>습득한 스킬</span><b>${c.skills}개</b></li>
+      <li><span>복습 기록</span><b>${c.reviews}회</b></li>
+      <li><span>복습 퀴즈 문제</span><b>${c.quiz}개</b></li>
+      <li><span>스킬 맵 배치와 정렬 프리셋</span><b>${c.custom_layout ? "수동 배치 · " : ""}프리셋 ${c.presets}개</b></li>
+      <li><span>설정과 앱 로그</span><b>${c.custom_settings ? "바꾼 설정 있음" : "기본값"}</b></li>
+      <li class="wipe-total"><span>데이터 폴더</span><b>${humanSize(d.size)}</b></li>
+    </ul>
+    <p class="d-muted wipe-folder">${esc(d.folder)}</p>
+    ${d.extras.length ? `
+      <p class="setup-text" style="margin-top:16px"><b>함께 지울 수 있는 것</b> (선택) · 다른 프로그램도 쓸 수 있어서 기본으로는 남겨요</p>
+      <ul class="un-list">${d.extras.map((it) => `
+        <li class="un-item"><label>
+          <input type="checkbox" class="wipe-extra" value="${esc(it.id)}">
+          <span class="un-text"><b>${esc(it.label)}</b><small>${esc(it.desc)}</small></span>
+          <span class="un-size">${it.size ? humanSize(it.size) : "—"}</span>
+        </label></li>`).join("")}</ul>` : ""}
+    <label class="wipe-confirm">
+      <span>확인을 위해 <b>삭제</b>라고 입력하세요</span>
+      <input id="wipe-word" autocomplete="off" spellcheck="false" placeholder="삭제">
+    </label>
+    <div class="settings-actions">
+      <button type="button" class="btn" id="wipe-cancel">취소</button>
+      <button type="button" class="btn btn-accent" id="wipe-run" disabled>모두 영구 삭제</button>
+    </div>`;
+  $("#wipe-word").focus();
+}
+
+function closeWipe() { $("#wipe-overlay").hidden = true; }
+
+$("#wipe-body").addEventListener("input", (e) => {
+  if (e.target.id === "wipe-word") $("#wipe-run").disabled = e.target.value.trim() !== "삭제";
+});
+
+$("#wipe-body").addEventListener("click", async (e) => {
+  if (e.target.closest("#wipe-cancel")) { closeWipe(); return; }
+  if (!e.target.closest("#wipe-run")) return;
+  const btn = $("#wipe-run");
+  btn.disabled = true;
+  btn.textContent = "지우는 중…";
+  const extras = [...document.querySelectorAll(".wipe-extra:checked")].map((el) => el.value);
+  try {
+    const res = await call("delete_all_data", $("#wipe-word").value, extras);
+    closeWipe();
+    state.selected = null;
+    state.skills = [];
+    mapState.positions = {};
+    toast(res.failed ? `내 데이터를 지웠어요. 함께 고른 항목 중 ${res.failed}개는 지우지 못했어요.` : "내 데이터를 모두 지웠어요. 처음 설치한 상태예요.", !!res.failed);
+    await loadAll();
+    const st = await call("setup_status").catch(() => null);
+    if (st && (!st.running || !st.model_ready)) { setup.status = st; $("#setup-overlay").hidden = false; renderSetup(); }
+  } catch (err) {
+    toast(err.message, true);
+    btn.disabled = false;
+    btn.textContent = "모두 영구 삭제";
+  }
+});
+
+$("#open-wipe").addEventListener("click", openWipe);
+$("#wipe-close").addEventListener("click", closeWipe);
+
 $("#open-uninstall").addEventListener("click", async (e) => {
   const btn = e.currentTarget;
   if (btn.dataset.confirm !== "1") {

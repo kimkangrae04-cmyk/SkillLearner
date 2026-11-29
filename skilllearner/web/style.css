@@ -403,6 +403,7 @@ button, input, select { font: inherit; color: inherit; }
 .settings-panel fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 16px 0 8px; }
 .settings-panel legend { font: 700 11px/1 var(--mono); letter-spacing: .14em; color: var(--accent); padding: 0 8px 0 0; }
 .switch-row { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 8px 0; cursor: pointer; }
+.switch-row .btn { flex: 0 0 auto; white-space: nowrap; }
 .switch-row small { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 2px; }
 .switch {
   appearance: none; flex: 0 0 auto; width: 44px; height: 22px; background: var(--line-2); position: relative; cursor: pointer;
@@ -434,6 +435,21 @@ button, input, select { font: inherit; color: inherit; }
   animation: rise .2s var(--ease);
 }
 .toast.error { border-left-color: var(--rust); }
+
+/* 내 데이터 완전히 삭제 */
+.wipe-panel { width: min(600px, calc(100vw - 48px)); }
+.wipe-list { list-style: none; padding: 0; margin: 0; border: 1px solid var(--line-2); }
+.wipe-list li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.wipe-list li:last-child { border-bottom: 0; }
+.wipe-list span { color: var(--muted); }
+.wipe-list b { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.wipe-list .wipe-total { background: var(--accent-soft); }
+.wipe-list .wipe-total span { color: var(--text); font-weight: 700; }
+.wipe-folder { font: 11px var(--mono); margin: 6px 0 0; word-break: break-all; }
+.wipe-confirm { display: grid; gap: 6px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+.wipe-confirm b { color: var(--rust); }
+.wipe-confirm input { height: 36px; padding: 0 12px; background: var(--bg-2); border: 1px solid var(--line-2); font-weight: 700; }
+.wipe-confirm input:focus { outline: none; border-color: var(--rust); }
 
 /* 설정 마법사 */
 .setup-panel { width: min(600px, calc(100vw - 48px)); }

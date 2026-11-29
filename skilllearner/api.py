@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import threading
 import traceback
 import webbrowser
@@ -94,6 +95,56 @@ class Api:
     def setup_cancel(self) -> dict:
         self._setup_cancel.set()
         return _ok()
+
+    # ---------- 내 데이터 완전히 삭제 ("계정 삭제") ----------
+    # SkillLearner에는 서버 계정이 없다. 모든 기록은 이 PC에만 있으므로 여기서 지우면 완전히 사라진다.
+    EXTRA_WIPE_PREFIXES = ("model:", "whisper")
+
+    def data_summary(self) -> dict:
+        from . import uninstall
+        from .paths import data_dir
+
+        s = self._store.get_settings()
+        recommended = {m["name"] for m in setup.RECOMMENDED_MODELS + setup.VISION_MODELS}
+        items = uninstall.collect_items(s["ollama_url"], recommended)["items"]
+        extras = [dict(it, checked=False) for it in items if it["id"].startswith(self.EXTRA_WIPE_PREFIXES)]
+        return _ok({"counts": self._store.data_counts(),
+                    "size": uninstall.folder_size(data_dir()),
+                    "folder": str(data_dir()),
+                    "extras": extras})
+
+    def delete_all_data(self, confirm: str, extra_ids: list | None = None) -> dict:
+        """스킬·복습 기록·퀴즈·정렬 프리셋·설정·로그를 지운다. extra_ids로 AI 모델·Whisper 모델도."""
+        from . import uninstall
+        from .paths import data_dir
+
+        if str(confirm).strip() != "삭제":
+            return _fail("확인 문구가 맞지 않아요. '삭제'를 입력해 주세요.")
+        if not self._busy.acquire(blocking=False):
+            return _fail("스킬을 습득하는 중에는 지울 수 없어요. 끝난 뒤 다시 시도해 주세요.")
+        try:
+            base_url = self._store.get_settings()["ollama_url"]   # 설정을 지우기 전에 읽어 둔다
+            self._store.wipe_all()
+            folder = data_dir()
+            db_names = {"skilllearner.db", "skilllearner.db-journal", "skilllearner.db-wal", "skilllearner.db-shm"}
+            for item in folder.iterdir():
+                if item.name in db_names:
+                    continue
+                if item.name == "skilllearner.log":
+                    open(item, "w").close()          # 앱이 쓰는 중이라 지우는 대신 내용을 비운다
+                elif item.is_dir():
+                    shutil.rmtree(item, ignore_errors=True)
+                else:
+                    try:
+                        item.unlink()
+                    except OSError:
+                        pass
+            extras = [str(i) for i in (extra_ids or []) if str(i).startswith(self.EXTRA_WIPE_PREFIXES)]
+            results = uninstall.perform(extras, base_url, lambda *a: None) if extras else []
+            failed = [r for r in results if not r["ok"]]
+            return _ok({"extras": results, "failed": len(failed)})
+        finally:
+            self._busy.release()
 
     def open_uninstaller(self) -> dict:
         """설치판이면 Windows 제거 프로그램을, 휴대용이면 삭제 마법사만 띄우고 앱을 닫는다."""

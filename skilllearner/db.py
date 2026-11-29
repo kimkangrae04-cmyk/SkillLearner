@@ -83,6 +83,33 @@ class Store:
         self._migrate()
         self._lock = threading.Lock()  # pywebview는 API 호출을 여러 스레드에서 실행한다
 
+    # ---------- 내 데이터 완전히 삭제 ----------
+    WIPE_TABLES = ("reviews", "quiz_questions", "skills", "layouts", "settings")
+
+    def data_counts(self) -> dict:
+        with self._lock:
+            count = lambda t: self._conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            return {
+                "skills": count("skills"),
+                "reviews": count("reviews"),
+                "quiz": count("quiz_questions"),
+                "presets": self._conn.execute(
+                    "SELECT COUNT(*) FROM layouts WHERE slot IN (1, 2, 3)").fetchone()[0],
+                "custom_layout": self._conn.execute(
+                    "SELECT COUNT(*) FROM layouts WHERE slot = 0").fetchone()[0] > 0,
+                "custom_settings": count("settings"),
+            }
+
+    def wipe_all(self) -> None:
+        """모든 표의 내용을 지우고, 지운 자리까지 덮어써서 파일에서 복구할 수 없게 한다."""
+        with self._lock:
+            self._conn.execute("PRAGMA secure_delete = ON")   # 지운 내용을 0으로 덮어쓴다
+            with self._conn:
+                for table in self.WIPE_TABLES:
+                    self._conn.execute(f"DELETE FROM {table}")
+                self._conn.execute("DELETE FROM sqlite_sequence")   # 번호도 처음부터
+            self._conn.execute("VACUUM")                            # 빈 페이지를 없애 파일을 새로 쓴다
+
     def close(self) -> None:
         with self._lock:
             self._conn.close()
